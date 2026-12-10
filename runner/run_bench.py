@@ -141,11 +141,24 @@ def parse_server_throughput(log_path: Path) -> dict:
         if float(x) > 0
     ]
     pp_vals = []
-    for tok_s, sec_s in re.findall(r"\[strata\]\s+reading the prompt:\s+(?:[0-9,]+\s+of\s+)?([0-9,]+)\s+tokens,\s+([0-9.]+)\s+s\s+so\s+far", text):
-        toks = float(tok_s.replace(",", ""))
-        secs = float(sec_s)
-        if toks > 0 and secs > 0:
-            pp_vals.append(toks / secs)
+    prev_total = 0
+    cur_total = None
+    cur_sec = None
+    for line in text.splitlines():
+        m_read = re.search(
+            r"\[strata\]\s+reading the prompt:\s+(?:([0-9,]+)\s+of\s+)?([0-9,]+)\s+tokens,\s+([0-9.]+)\s+s\s+so\s+far",
+            line,
+        )
+        if m_read:
+            cur_total = int(m_read.group(2).replace(",", ""))
+            cur_sec = float(m_read.group(3))
+        elif "[strata] done:" in line:
+            if cur_total is not None and cur_sec and cur_sec > 0:
+                new_toks = max(0, cur_total - prev_total)
+                if new_toks > 50 and cur_sec >= 1.0:
+                    pp_vals.append(new_toks / cur_sec)
+                prev_total = cur_total
+            cur_total = cur_sec = None
     if not pp_vals:
         pp_vals = [float(x) for x in re.findall(r"prefill\s+([0-9.]+)\s+tok/s", text) if float(x) > 0]
     return {
