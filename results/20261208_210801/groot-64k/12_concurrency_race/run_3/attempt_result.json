@@ -1,0 +1,106 @@
+{
+  "case_id": "12_concurrency_race",
+  "run_index": 3,
+  "category": "async_concurrency_bug",
+  "expected_context_tier": "32k",
+  "elapsed_s": 368.54,
+  "agent_rc": 0,
+  "score": 100,
+  "passed": true,
+  "telemetry": {
+    "input_tokens": 7941,
+    "output_tokens": 19282,
+    "cache_read_tokens": 264958,
+    "cache_write_tokens": 0,
+    "total_tokens": 292181,
+    "compaction_count": 0,
+    "compaction_tokens_before": [],
+    "assistant_turns": 17,
+    "tool_calls_total": 18,
+    "tool_calls_by_name": {
+      "read": 3,
+      "bash": 10,
+      "write": 3,
+      "edit": 2
+    },
+    "tool_errors": 3,
+    "last_stop_reason": "stop",
+    "agent_error": null
+  },
+  "engine": {
+    "start_script": "/home/ahmet/ai/PolyStrata/terminal/run-groot-261023-q5_k_m.sh",
+    "engine_config_path": "/home/ahmet/ai/PolyStrata/terminal/strata-groot-261023-q5_k_m.json",
+    "model_path": "/home/ahmet/ai/PolyStrata-data/models/groot-261023-Q5_K_M/groot-19B-A3B-261023-Q5_KM.gguf",
+    "draft_model_path": null,
+    "max_context": "65536",
+    "kv_cache_quant": "q8_0",
+    "kv_whole": true,
+    "prompt_batch": "2048",
+    "expert_swaps": "0",
+    "defer_rank": "4",
+    "threads": "8",
+    "prompt_cache": "4",
+    "vram_reserve_mib": "768",
+    "backend": "hip",
+    "sampling": {
+      "temperature": 0.7,
+      "top_p": 0.9,
+      "top_k": 40,
+      "repeat_penalty": 1.08
+    },
+    "raw_args": [
+      "--model",
+      "/home/ahmet/ai/PolyStrata-data/models/groot-261023-Q5_K_M/groot-19B-A3B-261023-Q5_KM.gguf",
+      "--max-context",
+      "65536",
+      "--kv",
+      "q8_0",
+      "--kv-whole",
+      "--prompt-batch",
+      "2048",
+      "--expert-swaps",
+      "0",
+      "--defer-rank",
+      "4",
+      "--threads",
+      "8",
+      "--conversation-cache-mib",
+      "0",
+      "--prompt-cache",
+      "4",
+      "--vram-reserve-mib",
+      "768"
+    ]
+  },
+  "harness": {
+    "harness": "pi-coding-agent",
+    "pi_command": [
+      "/usr/bin/pi"
+    ],
+    "pi_version": "0.73.1",
+    "harness_dir": "/home/ahmet/ai/local-agent-bench/configs/harness",
+    "compaction_config": {
+      "enabled": true,
+      "reserveTokens": 16384,
+      "keepRecentTokens": 4096
+    },
+    "extensions": [
+      "autonomous-guard.ts",
+      "local-tools.ts",
+      "output-guard.ts"
+    ],
+    "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "grep",
+      "find",
+      "ls",
+      "mcp_call",
+      "rea"
+    ]
+  },
+  "details": "............                                                             [100%]\nResults (0.61s):\n        12 passed\n\n/home/ahmet/ai/local-agent-bench/.cache/venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\nThe event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to \"function\" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\". Set it to \"fixture-scope\" to keep the current behavior.\n\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))",
+  "artifacts_dir": "/home/ahmet/ai/local-agent-bench/results/20261208_210801/groot-64k/12_concurrency_race/run_3"
+}

@@ -1,0 +1,23 @@
+{
+  "base_url": "http://127.0.0.1:8080/v1",
+  "startup_timeout_s": 300,
+  "profiles": {
+    "local-model-64k": {
+      "enabled": true,
+      "provider": "local-8080",
+      "model_id": "my-local-model",
+      "start_script": "./scripts/start_server.sh",
+      "metadata": {
+        "backend": "llama.cpp",
+        "max_context": "65536",
+        "kv_cache_quant": "q8_0",
+        "sampling": {
+          "temperature": 0.7,
+          "top_p": 0.9,
+          "top_k": 40,
+          "repeat_penalty": 1.05
+        }
+      }
+    }
+  }
+}

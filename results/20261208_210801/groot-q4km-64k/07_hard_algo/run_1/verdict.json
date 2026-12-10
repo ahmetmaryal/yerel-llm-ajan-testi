@@ -1,0 +1,111 @@
+{
+  "case_id": "07_hard_algo",
+  "run_index": 1,
+  "category": "greenfield_oneshot_cli",
+  "expected_context_tier": "32k",
+  "elapsed_s": 192.87,
+  "agent_rc": 0,
+  "score": 0,
+  "passed": false,
+  "telemetry": {
+    "input_tokens": 4517,
+    "output_tokens": 14822,
+    "cache_read_tokens": 194017,
+    "cache_write_tokens": 0,
+    "total_tokens": 213356,
+    "compaction_count": 0,
+    "compaction_tokens_before": [],
+    "assistant_turns": 14,
+    "tool_calls_total": 13,
+    "tool_calls_by_name": {
+      "write": 3,
+      "bash": 10
+    },
+    "tool_errors": 0,
+    "last_stop_reason": "stop",
+    "agent_error": null
+  },
+  "engine": {
+    "start_script": "/home/ahmet/ai/PolyStrata/terminal/run-groot-261023-q4_k_m.sh",
+    "engine_config_path": "/home/ahmet/ai/PolyStrata/terminal/strata-groot-261023-q4_k_m.json",
+    "model_path": "/home/ahmet/ai/PolyStrata-data/models/groot-261023-Q4_K_M/groot-19B-A3B-261023-Q4_KM.gguf",
+    "draft_model_path": null,
+    "max_context": "65536",
+    "kv_cache_quant": "q8_0",
+    "kv_whole": true,
+    "prompt_batch": "1024",
+    "expert_swaps": "0",
+    "defer_rank": "4",
+    "threads": "8",
+    "prompt_cache": "4",
+    "vram_reserve_mib": "512",
+    "backend": "hip",
+    "sampling": {
+      "temperature": 0.7,
+      "top_p": 0.9,
+      "top_k": 40,
+      "repeat_penalty": 1.08
+    },
+    "raw_args": [
+      "--model",
+      "/home/ahmet/ai/PolyStrata-data/models/groot-261023-Q4_K_M/groot-19B-A3B-261023-Q4_KM.gguf",
+      "--max-context",
+      "65536",
+      "--expert-profile",
+      "/home/ahmet/ai/PolyStrata-data/packs/groot-261023-Q4_k_m/expert-profile.txt",
+      "--kv",
+      "q8_0",
+      "--kv-whole",
+      "--prompt-batch",
+      "1024",
+      "--expert-swaps",
+      "0",
+      "--defer-rank",
+      "4",
+      "--threads",
+      "8",
+      "--conversation-cache-mib",
+      "0",
+      "--prompt-cache",
+      "4",
+      "--vram-reserve-mib",
+      "512",
+      "--stage-ring",
+      "1",
+      "--stage-ahead",
+      "256",
+      "--cold-lut"
+    ]
+  },
+  "harness": {
+    "harness": "pi-coding-agent",
+    "pi_command": [
+      "/usr/bin/pi"
+    ],
+    "pi_version": "0.73.1",
+    "harness_dir": "/home/ahmet/ai/local-agent-bench/configs/harness",
+    "compaction_config": {
+      "enabled": true,
+      "reserveTokens": 16384,
+      "keepRecentTokens": 4096
+    },
+    "extensions": [
+      "autonomous-guard.ts",
+      "local-tools.ts",
+      "output-guard.ts"
+    ],
+    "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "grep",
+      "find",
+      "ls",
+      "mcp_call",
+      "rea"
+    ]
+  },
+  "details": "[add+validation: 0] rc=(2, 2, 2, 2, 2) | [list+filters: 0] parse err: Expecting value: line 1 column 1 (char 0) | [plan: 0] parse err: Expecting value: line 1 column 1 (char 0) | [done-deps: 0] rc=(2, 2, 2)",
+  "artifacts_dir": "/home/ahmet/ai/local-agent-bench/results/20261208_210801/groot-q4km-64k/07_hard_algo/run_1"
+}

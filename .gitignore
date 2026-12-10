@@ -1,0 +1,9 @@
+.cache/
+__pycache__/
+*.py[cod]
+*.bak
+*.log
+cases/*/*/workspace/
+cases/*/*/expected/
+configs/models/profiles.local.json
+configs/harness/models.local.json

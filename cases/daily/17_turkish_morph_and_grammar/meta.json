@@ -1,0 +1,13 @@
+{
+  "id": "17_turkish_morph_and_grammar",
+  "category": "turkish_morphology_and_grammar",
+  "timeout_s": 600,
+  "expected_context_tier": "small",
+  "required_tools": [
+    "read",
+    "write"
+  ],
+  "max_score": 100,
+  "suite": "daily",
+  "weight": 2.0
+}

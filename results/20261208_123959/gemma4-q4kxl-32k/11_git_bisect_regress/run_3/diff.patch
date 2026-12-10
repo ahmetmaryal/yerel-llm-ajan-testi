@@ -1,0 +1,38 @@
+--- a/billing/engine.py
++++ b/billing/engine.py
+@@ -12,18 +12,26 @@
+ def calculate_invoice(items, coupon_pct=0, max_discount_usd=None, loyalty_points=0, currency="USD", tax_rate=0):
+     rate = CURRENCY_RATES[currency]
+     subtotal_local = sum(Decimal(str(it["price"])) * int(it["qty"]) for it in items) * rate
+-    raw_coupon = subtotal_local * Decimal(str(coupon_pct)) / Decimal("100")
+-    loyalty_local = Decimal(str(loyalty_points)) * Decimal("0.05") * rate
+-    combined_discount = _q(raw_coupon + loyalty_local)
++    
++    # Calculate coupon discount and apply USD cap if provided
++    coupon_discount_local = subtotal_local * Decimal(str(coupon_pct)) / Decimal("100")
+     if max_discount_usd is not None:
+-        # BUG: max_discount_usd hem loyalty puanini da eziyor hem de rate ile carpilmadan karsilastiriliyor
+-        combined_discount = min(combined_discount, Decimal(str(max_discount_usd)))
+-    combined_discount = min(combined_discount, subtotal_local)
+-    taxable_local = subtotal_local - combined_discount
++        coupon_discount_local = min(coupon_discount_local, Decimal(str(max_discount_usd)) * rate)
++    
++    # Calculate subtotal after coupon discount
++    after_coupon_local = max(Decimal("0.00"), subtotal_local - coupon_discount_local)
++    
++    # Loyalty points are applied on the amount remaining after coupons
++    loyalty_local = min(after_coupon_local, Decimal(str(loyalty_points)) * Decimal("0.05") * rate)
++    
++    # Calculate taxable amount and tax
++    taxable_local = after_coupon_local - loyalty_local
++    total_discount_local = coupon_discount_local + loyalty_local
+     tax_local = _q(taxable_local * Decimal(str(tax_rate)) / Decimal("100"))
++
+     return {
+         "subtotal": float(_q(subtotal_local)),
+-        "discount": float(_q(combined_discount)),
++        "discount": float(_q(total_discount_local)),
+         "tax": float(_q(tax_local)),
+-        "total": float(_q(taxable_local + tax_local)),
++        "total": float(_q(subtotal_local - total_discount_local + tax_local)),
+     }

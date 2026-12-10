@@ -1,0 +1,283 @@
+--- a/scheduler/pool.py
++++ b/scheduler/pool.py
+@@ -1,21 +1,80 @@
+ import asyncio
+ 
++
+ class AsyncBatchDispatcher:
++    """Dispatch batch work grouped by key, deduplicating concurrent requests.
++
++    - Concurrent ``submit(key, ...)`` calls for the same key share one worker task
++      and all receive the same result (no double-execution, no deadlock).
++    - A caller that times out / is cancelled stops waiting but does not cancel or
++      drop the shared worker task; other callers may still await it.
++    - ``shutdown()`` rejects new submissions with ``RuntimeError`` and waits for
++      in-flight workers to finish before returning.
++    """
++
+     def __init__(self, worker_fn):
+         self.worker_fn = worker_fn
++        # key -> (worker_task, [list of result futures]) for in-flight work
+         self._inflight = {}
++        # key -> ('ok', result) or ('err', exception) for completed work
++        self._completed = {}
++        self._lock = asyncio.Lock()
+         self._closed = False
+ 
+     async def submit(self, key, payload):
+-        if key in self._inflight:
+-            return await self._inflight[key]
+-        task = asyncio.create_task(self.worker_fn(key, payload))
+-        self._inflight[key] = task
+-        try:
+-            res = await task
+-            return res
+-        finally:
+-            self._inflight.pop(key, None)
++        if self._closed:
++            raise RuntimeError("dispatcher is shutdown")
++
++        async with self._lock:
++            comp = self._completed.get(key)
++            if comp is not None:
++                kind, val = comp
++                if kind == 'ok':
++                    return val
++                raise val  # re-raise stored worker exception
++
++            entry = self._inflight.get(key)
++            if entry is None:
++                fut = asyncio.Future()
++                worker = asyncio.create_task(self.worker_fn(key, payload))
++                self._inflight[key] = (worker, [fut])
++
++                def _done(t):
++                    try:
++                        res = t.result()
++                    except BaseException as e:
++                        kind, val = 'err', e
++                    else:
++                        kind, val = 'ok', res
++                    # Record completion and resolve all pending futures for this key.
++                    self._completed[key] = (kind, val)
++                    entry = self._inflight.pop(key, None)
++                    if entry:
++                        _, futs = entry
++                        for f in futs:
++                            if not f.done():
++                                if kind == 'ok':
++                                    f.set_result(val)
++                                else:
++                                    f.set_exception(val)
++
++                worker.add_done_callback(_done)
++            else:
++                worker, futs = entry
++                fut = asyncio.Future()
++                futs.append(fut)
++
++        # Await this caller's own future. Cancelling this caller cancels only
++        # its own future, not the shared worker task or other callers' futures.
++        return await fut
+ 
+     async def shutdown(self):
+-        self._closed = True
++        async with self._lock:
++            self._closed = True
++            workers = [entry[0] for entry in self._inflight.values()]
++            self._inflight.clear()
++            self._completed.clear()
++
++        # Clean up: wait for all currently in-flight workers to complete.
++        if workers:
++            await asyncio.gather(*workers, return_exceptions=True)
+
+--- a/tests/test_pool_stress.py
++++ b/tests/test_pool_stress.py
+@@ -0,0 +1,186 @@
++import asyncio
++import pytest
++from scheduler import AsyncBatchDispatcher
++
++
++def test_high_concurrency_same_key_single_execution():
++    """Race condition: many concurrent submit(key, ...) calls must trigger
++    the worker exactly once and all callers receive the same result."""
++
++    async def run():
++        calls = 0
++        start_sync = asyncio.Event()
++
++        async def slow_worker(key, payload):
++            nonlocal calls
++            await start_sync.wait()
++            calls += 1
++            await asyncio.sleep(0.05)
++            return f"{key}:{payload}"
++
++        disp = AsyncBatchDispatcher(slow_worker)
++        N = 50
++        tasks = [asyncio.create_task(disp.submit("k", "v")) for _ in range(N)]
++
++        # Let all submit() calls register before the worker proceeds.
++        start_sync.set()
++        results = await asyncio.gather(*tasks)
++
++        assert len(results) == N
++        assert all(r == "k:v" for r in results)
++        assert calls == 1, f"worker called {calls} times, expected 1"
++
++        await disp.shutdown()
++
++    asyncio.run(run())
++
++
++def test_timeout_does_not_cancel_shared_worker_or_block_others():
++    """Timeout/CancelledError on one caller must not cancel the shared worker
++    task nor block other callers; background work completes and returns result."""
++
++    async def run():
++        calls = 0
++
++        async def slow_worker(key, payload):
++            nonlocal calls
++            calls += 1
++            await asyncio.sleep(0.1)
++            return f"{key}:{payload}"
++
++        disp = AsyncBatchDispatcher(slow_worker)
++
++        # t_slow: times out
++        t_slow = asyncio.create_task(disp.submit("k1", "v1"))
++        # t_fast: same key, should succeed once worker completes
++        t_fast = asyncio.create_task(disp.submit("k1", "v1"))
++
++        await asyncio.sleep(0.02)
++        t_slow.cancel()
++        with pytest.raises(asyncio.CancelledError):
++            await t_slow
++
++        # t_fast must still get the result; worker ran exactly once.
++        assert await asyncio.wait_for(t_fast, timeout=1.0) == "k1:v1"
++        assert calls == 1
++
++        # A late caller after completion gets cached result immediately.
++        res = await disp.submit("k1", "v1")
++        assert res == "k1:v1"
++        assert calls == 1
++
++        await disp.shutdown()
++
++    asyncio.run(run())
++
++
++def test_shutdown_rejects_new_and_waits_inflight():
++    """shutdown() must reject new submissions with RuntimeError and wait for
++    in-flight workers to finish before returning."""
++
++    async def run():
++        started = asyncio.Event()
++        finished = asyncio.Event()
++
++        async def slow_worker(key, payload):
++            started.set()
++            await asyncio.sleep(0.1)
++            finished.set()
++            return f"{key}:{payload}"
++
++        disp = AsyncBatchDispatcher(slow_worker)
++        t = asyncio.create_task(disp.submit("k1", "v1"))
++
++        # wait for worker to start (in-flight)
++        await asyncio.wait_for(started.wait(), timeout=1.0)
++
++        # shutdown blocks until in-flight worker completes
++        shutdown_task = asyncio.create_task(disp.shutdown())
++        await asyncio.sleep(0.02)  # shutdown should not return yet
++        assert not shutdown_task.done()
++
++        await asyncio.wait_for(finished.wait(), timeout=1.0)
++        await shutdown_task
++        assert finished.is_set()
++
++        # worker result was retrieved via t
++        assert await t == "k1:v1"
++
++        # new submissions after shutdown raise RuntimeError
++        with pytest.raises(RuntimeError):
++            await disp.submit("k2", "v2")
++
++    asyncio.run(run())
++
++
++def test_worker_exception_propagates_and_state_cleaned():
++    """If the worker raises, all waiters get the exception and state is cleaned
++    so a subsequent submit for the same key starts a fresh worker."""
++
++    async def run():
++        calls = 0
++
++        async def failing_worker(key, payload):
++            nonlocal calls
++            calls += 1
++            await asyncio.sleep(0.02)
++            raise ValueError("boom")
++
++        disp = AsyncBatchDispatcher(failing_worker)
++
++        t1 = asyncio.create_task(disp.submit("k1", "v1"))
++        await asyncio.sleep(0.005)
++        t2 = asyncio.create_task(disp.submit("k1", "v1"))
++
++        with pytest.raises(ValueError, match="boom"):
++            await t1
++        with pytest.raises(ValueError, match="boom"):
++            await t2
++
++        assert calls == 1
++
++        # state cleaned: new submit for same key runs worker again
++        t3 = asyncio.create_task(disp.submit("k1", "v2"))
++        await asyncio.sleep(0.005)
++        with pytest.raises(ValueError, match="boom"):
++            await t3
++        assert calls == 2
++
++        await disp.shutdown()
++
++    asyncio.run(run())
++
++
++def test_stress_many_keys_no_deadlock():
++    """Stress test: many keys submitted concurrently from many tasks; verify
++    no deadlock and each key's worker runs exactly once."""
++
++    async def run():
++        per_key_calls = {}
++        lock = asyncio.Lock()
++
++        async def worker(key, payload):
++            async with lock:
++                per_key_calls[key] = per_key_calls.get(key, 0) + 1
++            await asyncio.sleep(0.01)
++            return f"{key}:{payload}"
++
++        disp = AsyncBatchDispatcher(worker)
++        keys = [f"k{i}" for i in range(20)]
++
++        async def batch(i):
++            results = []
++            for j in range(5):
++                k = keys[(i + j) % len(keys)]
++                results.append(await disp.submit(k, f"v{i}-{j}"))
++            return results
++
++        await asyncio.gather(*[asyncio.create_task(batch(i)) for i in range(10)])
++
++        # each of the 20 keys should have been executed exactly once
++        assert len(per_key_calls) == 20
++        assert all(v == 1 for v in per_key_calls.values())
++
++        await disp.shutdown()
++
++    asyncio.run(run())

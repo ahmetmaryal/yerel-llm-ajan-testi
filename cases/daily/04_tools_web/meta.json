@@ -1,0 +1,14 @@
+{
+  "id": "04_tools_web",
+  "category": "general_tools_and_web",
+  "timeout_s": 420,
+  "expected_context_tier": "16k",
+  "required_tools": [
+    "mcp_call",
+    "write",
+    "bash"
+  ],
+  "max_score": 100,
+  "suite": "daily",
+  "weight": 2.0
+}

@@ -1,0 +1,53 @@
+--- a/scheduler/pool.py
++++ b/scheduler/pool.py
+@@ -3,19 +3,40 @@
+ class AsyncBatchDispatcher:
+     def __init__(self, worker_fn):
+         self.worker_fn = worker_fn
+-        self._inflight = {}
++        self._inflight = {}  # key -> Task
+         self._closed = False
++        self._lock = None
+ 
+     async def submit(self, key, payload):
+-        if key in self._inflight:
+-            return await self._inflight[key]
+-        task = asyncio.create_task(self.worker_fn(key, payload))
+-        self._inflight[key] = task
+-        try:
+-            res = await task
+-            return res
+-        finally:
+-            self._inflight.pop(key, None)
++        if self._closed:
++            raise RuntimeError("Dispatcher is closed")
++
++        if self._lock is None:
++            self._lock = asyncio.Lock()
++
++        async with self._lock:
++            if key in self._inflight:
++                task = self._inflight[key]
++            else:
++                task = asyncio.create_task(self.worker_fn(key, payload))
++                self._inflight[key] = task
++
++                # Cleanup callback to remove the task from _inflight when it finishes.
++                def _cleanup(t):
++                    if self._inflight.get(key) == t:
++                        self._inflight.pop(key, None)
++                task.add_done_callback(_cleanup)
++
++        return await task
+ 
+     async def shutdown(self):
+         self._closed = True
++        # Cancel all in-flight tasks to ensure they shut down cleanly.
++        tasks = list(self._inflight.values())
++        if not tasks:
++            return
++        
++        for t in tasks:
++            t.cancel()
++            
++        await asyncio.gather(*tasks, return_exceptions=True)

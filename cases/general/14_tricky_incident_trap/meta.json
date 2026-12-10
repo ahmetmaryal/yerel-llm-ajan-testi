@@ -1,0 +1,15 @@
+{
+  "id": "14_tricky_incident_trap",
+  "category": "tricky_incident_debugging",
+  "timeout_s": 900,
+  "expected_context_tier": "32k",
+  "required_tools": [
+    "read",
+    "write",
+    "edit",
+    "bash"
+  ],
+  "max_score": 100,
+  "suite": "general",
+  "weight": 2.5
+}

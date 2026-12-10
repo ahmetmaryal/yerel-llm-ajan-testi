@@ -1,0 +1,111 @@
+{
+  "case_id": "10_refactor_arch",
+  "run_index": 3,
+  "category": "architectural_refactoring",
+  "expected_context_tier": "32k",
+  "elapsed_s": 197.93,
+  "agent_rc": 0,
+  "score": 100,
+  "passed": true,
+  "telemetry": {
+    "input_tokens": 12823,
+    "output_tokens": 8986,
+    "cache_read_tokens": 71699,
+    "cache_write_tokens": 0,
+    "total_tokens": 93508,
+    "compaction_count": 0,
+    "compaction_tokens_before": [],
+    "assistant_turns": 11,
+    "tool_calls_total": 10,
+    "tool_calls_by_name": {
+      "bash": 2,
+      "read": 2,
+      "write": 5,
+      "edit": 1
+    },
+    "tool_errors": 1,
+    "last_stop_reason": "stop",
+    "agent_error": null
+  },
+  "engine": {
+    "start_script": "/home/ahmet/ai/PolyStrata/terminal/run-gemma4-qat-ud-q4_k_xl-64k.sh",
+    "engine_config_path": "/home/ahmet/ai/PolyStrata/terminal/strata-gemma4-qat-ud-q4_k_xl-64k.json",
+    "model_path": "/home/ahmet/ai/PolyStrata-data/models/gemma4-QAT-UD-Q4_K_XL/gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf",
+    "draft_model_path": "/home/ahmet/ai/PolyStrata-data/models/gemma4-QAT-UD-Q4_K_XL/mtp-gemma-4-26B-A4B-it-Q8_0.gguf",
+    "max_context": "65536",
+    "kv_cache_quant": "int8",
+    "kv_whole": true,
+    "prompt_batch": "1024",
+    "expert_swaps": "0",
+    "defer_rank": "4",
+    "threads": "8",
+    "prompt_cache": "4",
+    "vram_reserve_mib": "768",
+    "backend": "hip",
+    "sampling": {
+      "temperature": 1.0,
+      "top_p": 0.95,
+      "top_k": 64,
+      "repeat_penalty": 1.1,
+      "presence_penalty": 0.4
+    },
+    "raw_args": [
+      "--model",
+      "/home/ahmet/ai/PolyStrata-data/models/gemma4-QAT-UD-Q4_K_XL/gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf",
+      "--max-context",
+      "65536",
+      "--expert-profile",
+      "/home/ahmet/ai/PolyStrata-data/packs/gemma4-qat-ud-q4_k_xl/expert-profile.txt",
+      "--draft-model",
+      "/home/ahmet/ai/PolyStrata-data/models/gemma4-QAT-UD-Q4_K_XL/mtp-gemma-4-26B-A4B-it-Q8_0.gguf",
+      "--kv",
+      "int8",
+      "--kv-whole",
+      "--prompt-batch",
+      "1024",
+      "--expert-swaps",
+      "0",
+      "--defer-rank",
+      "4",
+      "--threads",
+      "8",
+      "--conversation-cache-mib",
+      "0",
+      "--prompt-cache",
+      "4",
+      "--vram-reserve-mib",
+      "768"
+    ]
+  },
+  "harness": {
+    "harness": "pi-coding-agent",
+    "pi_command": [
+      "/usr/bin/pi"
+    ],
+    "pi_version": "0.73.1",
+    "harness_dir": "/home/ahmet/ai/local-agent-bench/configs/harness",
+    "compaction_config": {
+      "enabled": true,
+      "reserveTokens": 16384,
+      "keepRecentTokens": 4096
+    },
+    "extensions": [
+      "autonomous-guard.ts",
+      "local-tools.ts",
+      "output-guard.ts"
+    ],
+    "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "grep",
+      "find",
+      "ls",
+      "mcp_call",
+      "rea"
+    ]
+  },
+  "details": "pure=True, symbols=True, calc=True, pytest=True",
+  "artifacts_dir": "/home/ahmet/ai/local-agent-bench/results/20261208_210801/gemma4-q4kxl-64k/10_refactor_arch/run_3"
+}

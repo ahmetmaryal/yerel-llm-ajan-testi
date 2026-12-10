@@ -1,0 +1,14 @@
+{
+  "id": "05_mcp_rea",
+  "category": "rea_reverse_engineering",
+  "timeout_s": 600,
+  "expected_context_tier": "16k",
+  "required_tools": [
+    "rea",
+    "write",
+    "bash"
+  ],
+  "max_score": 100,
+  "suite": "coding",
+  "weight": 2.0
+}

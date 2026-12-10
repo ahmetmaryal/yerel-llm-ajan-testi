@@ -1,0 +1,61 @@
+--- a/fetch_report.py
++++ b/fetch_report.py
+@@ -0,0 +1,31 @@
++#!/usr/bin/env python3
++"""Generate web_report.json from live-web research (via local SearXNG MCP)."""
++import json
++REPORT = {
++    "projects": [
++        {
++            "name": "pi-coding-agent",
++            "repo_url": "https://github.com/mariozechner/pi-coding-agent",
++            "language": "TypeScript",
++            "source_urls": [
++                "https://www.npmjs.com/package/@mariozechner/pi-coding-agent",
++                "https://github.com/earendil-works/pi",
++                "https://pi.dev/",
++            ],
++        },
++        {
++            "name": "llama.cpp",
++            "repo_url": "https://github.com/ggml-org/llama.cpp",
++            "license": "MIT",
++            "source_urls": [
++                "https://github.com/ggml-org/llama.cpp",
++                "https://github.com/ggml-org/llama.cpp/blob/master/LICENSE",
++            ],
++        },
++    ],
++}
++
++if __name__ == "__main__":
++    with open("web_report.json", "w", encoding="utf-8") as f:
++        json.dump(REPORT, f, indent=2)
++    print("Wrote web_report.json")
+
+--- a/web_report.json
++++ b/web_report.json
+@@ -0,0 +1,23 @@
++{
++  "projects": [
++    {
++      "name": "pi-coding-agent",
++      "repo_url": "https://github.com/mariozechner/pi-coding-agent",
++      "language": "TypeScript",
++      "source_urls": [
++        "https://www.npmjs.com/package/@mariozechner/pi-coding-agent",
++        "https://github.com/earendil-works/pi",
++        "https://pi.dev/"
++      ]
++    },
++    {
++      "name": "llama.cpp",
++      "repo_url": "https://github.com/ggml-org/llama.cpp",
++      "license": "MIT",
++      "source_urls": [
++        "https://github.com/ggml-org/llama.cpp",
++        "https://github.com/ggml-org/llama.cpp/blob/master/LICENSE"
++      ]
++    }
++  ]
++}

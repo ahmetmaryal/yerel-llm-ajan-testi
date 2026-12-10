@@ -1,0 +1,201 @@
+--- a/scheduler/pool.py
++++ b/scheduler/pool.py
+@@ -1,21 +1,59 @@
+ import asyncio
++
+ 
+ class AsyncBatchDispatcher:
+     def __init__(self, worker_fn):
+         self.worker_fn = worker_fn
++        # key -> {'event': Event, 'task': Task, 'result', 'exception'}
+         self._inflight = {}
+         self._closed = False
++        self._lock = asyncio.Lock()
+ 
+     async def submit(self, key, payload):
+-        if key in self._inflight:
+-            return await self._inflight[key]
+-        task = asyncio.create_task(self.worker_fn(key, payload))
+-        self._inflight[key] = task
++        async with self._lock:
++            if self._closed:
++                raise RuntimeError("dispatcher is closed")
++            entry = self._inflight.get(key)
++            if entry is not None:
++                event = entry['event']
++            else:
++                event = asyncio.Event()
++                task = asyncio.create_task(self._run_worker(key, payload, event))
++                entry = {'event': event, 'task': task, 'result': None, 'exception': None}
++                self._inflight[key] = entry
++
++        # Each caller waits on its own internal future created by Event.wait(),
++        # so cancelling this caller does NOT cancel other callers or the worker.
++        await event.wait()
++        if entry['exception'] is not None:
++            raise entry['exception']
++        return entry['result']
++
++    async def _run_worker(self, key, payload, event):
+         try:
+-            res = await task
+-            return res
++            res = await self.worker_fn(key, payload)
++            entry = self._inflight.get(key)
++            if entry is not None and entry['event'] is event:
++                entry['result'] = res
++        except asyncio.CancelledError:
++            raise
++        except Exception as e:
++            entry = self._inflight.get(key)
++            if entry is not None and entry['event'] is event:
++                entry['exception'] = e
+         finally:
+-            self._inflight.pop(key, None)
++            event.set()
++            async with self._lock:
++                entry = self._inflight.get(key)
++                if entry is not None and entry['event'] is event:
++                    del self._inflight[key]
+ 
+     async def shutdown(self):
+-        self._closed = True
++        async with self._lock:
++            self._closed = True
++            entries = list(self._inflight.values())
++            self._inflight.clear()
++        for entry in entries:
++            task = entry['task']
++            if not task.done():
++                task.cancel()
+
+--- a/tests/test_pool.py
++++ b/tests/test_pool.py
+@@ -2,9 +2,11 @@
+ import pytest
+ from scheduler import AsyncBatchDispatcher
+ 
++
+ def test_dedup_and_cancel_isolation():
+     async def run():
+         calls = 0
++
+         async def slow_worker(key, payload):
+             nonlocal calls
+             calls += 1
+@@ -19,7 +21,7 @@
+         t1.cancel()
+         with pytest.raises(asyncio.CancelledError):
+             await t1
+-        # t1 iptal edilse bile t2 kendi sonucunu almali ve worker sadece 1 kez calismali
++        # t1 iptal edilse bile t2 kendi sonucunu almali ve worker seulement 1 kez calismali
+         assert await asyncio.wait_for(t2, timeout=1.0) == "k1:v1"
+         assert calls == 1
+ 
+@@ -28,3 +30,106 @@
+             await disp.submit("k2", "v2")
+ 
+     asyncio.run(run())
++
++
++def test_concurrent_same_key_no_double_exec():
++    async def run():
++        calls = 0
++
++        async def slow_worker(key, payload):
++            nonlocal calls
++            calls += 1
++            await asyncio.sleep(0.05)
++            return f"{key}:{payload}"
++
++        disp = AsyncBatchDispatcher(slow_worker)
++        # Fire many concurrent submits for the same key simultaneously
++        tasks = [asyncio.create_task(disp.submit("kX", "v")) for _ in range(50)]
++        results = await asyncio.gather(*tasks, return_exceptions=True)
++        assert all(r == "kX:v" for r in results)
++        assert calls == 1, f"expected 1 worker call, got {calls}"
++        await disp.shutdown()
++
++    asyncio.run(run())
++
++
++def test_cancel_isolation_multiple_waiters():
++    async def run():
++        calls = 0
++
++        async def slow_worker(key, payload):
++            nonlocal calls
++            calls += 1
++            await asyncio.sleep(0.1)
++            return f"{key}:{payload}"
++
++        disp = AsyncBatchDispatcher(slow_worker)
++        t_a = asyncio.create_task(disp.submit("kY", "v"))
++        await asyncio.sleep(0.01)
++        t_b = asyncio.create_task(disp.submit("kY", "v"))
++        await asyncio.sleep(0.01)
++        t_c = asyncio.create_task(disp.submit("kY", "v"))
++
++        # Cancel one waiter; others must still succeed
++        t_b.cancel()
++        with pytest.raises(asyncio.CancelledError):
++            await t_b
++
++        assert await asyncio.wait_for(t_a, timeout=1.0) == "kY:v"
++        assert await asyncio.wait_for(t_c, timeout=1.0) == "kY:v"
++        assert calls == 1
++        await disp.shutdown()
++
++    asyncio.run(run())
++
++
++def test_shutdown_cleans_inflight():
++    async def run():
++        started = asyncio.Event()
++        finished = asyncio.Event()
++
++        async def blocking_worker(key, payload):
++            started.set()
++            await asyncio.sleep(5)  # long-running
++            finished.set()
++            return "done"
++
++        disp = AsyncBatchDispatcher(blocking_worker)
++        t = asyncio.create_task(disp.submit("kZ", "v"))
++        await asyncio.wait_for(started.wait(), timeout=1.0)
++
++        await disp.shutdown()
++
++        # in-flight worker should be cancelled/cleaned; no leak
++        assert not any(not e['task'].done() for e in disp._inflight.values()) if disp._inflight else True
++        # give loop a moment to process cancellation
++        await asyncio.sleep(0.05)
++        assert finished.is_set() is False, "worker should have been cancelled on shutdown"
++
++    asyncio.run(run())
++
++
++def test_worker_exception_propagated_and_dedup():
++    async def run():
++        calls = 0
++
++        async def failing_worker(key, payload):
++            nonlocal calls
++            calls += 1
++            await asyncio.sleep(0.02)
++            raise ValueError("boom")
++
++        disp = AsyncBatchDispatcher(failing_worker)
++        t1 = asyncio.create_task(disp.submit("kE", "v"))
++        await asyncio.sleep(0.01)
++        t2 = asyncio.create_task(disp.submit("kE", "v"))
++
++        with pytest.raises(ValueError, match="boom"):
++            await t1
++        with pytest.raises(ValueError, match="boom"):
++            await t2
++
++        assert calls == 1
++        await disp.shutdown()
++
++    asyncio.run(run())

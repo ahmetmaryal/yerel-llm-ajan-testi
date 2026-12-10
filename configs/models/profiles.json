@@ -1,0 +1,63 @@
+{
+  "default_port": 8083,
+  "base_url": "http://127.0.0.1:8083/v1",
+  "startup_timeout_s": 300,
+  "profiles": {
+    "gemma4-q4kxl-32k": {
+      "provider": "local-8083",
+      "model_id": "gemma4-q4kxl-32k",
+      "context_tier": "32k",
+      "start_script": "/home/ahmet/ai/PolyStrata/terminal/run-gemma4-qat-ud-q4_k_xl.sh",
+      "enabled": false
+    },
+    "gemma4-q4kxl-64k": {
+      "provider": "local-8083",
+      "model_id": "gemma4-q4kxl-64k",
+      "context_tier": "64k",
+      "start_script": "/home/ahmet/ai/PolyStrata/terminal/run-gemma4-qat-ud-q4_k_xl-64k.sh",
+      "enabled": true
+    },
+    "inkling2-mini-64k": {
+      "provider": "local-8083",
+      "model_id": "inkling2-mini-64k",
+      "context_tier": "64k",
+      "start_script": "/home/ahmet/ai/PolyStrata/terminal/run-inkling2mini-prime-q4_k_m.sh",
+      "enabled": false
+    },
+    "inkling2-mini-128k": {
+      "provider": "local-8083",
+      "model_id": "inkling2-mini-128k",
+      "context_tier": "128k",
+      "start_script": "/home/ahmet/ai/PolyStrata/terminal/run-inkling2mini-prime-q4_k_m-128k.sh",
+      "enabled": false
+    },
+    "groot-64k": {
+      "provider": "local-8083",
+      "model_id": "groot-64k",
+      "context_tier": "64k",
+      "start_script": "/home/ahmet/ai/PolyStrata/terminal/run-groot-261023-q5_k_m.sh",
+      "enabled": true
+    },
+    "inkling2mini-gsq-rco-iq3s-64k": {
+      "provider": "local-8083",
+      "model_id": "inkling2mini-gsq-rco-iq3s-64k",
+      "context_tier": "64k",
+      "start_script": "/home/ahmet/ai/PolyStrata/terminal/run-inkling2mini-gsq-rco-iq3s.sh",
+      "enabled": true
+    },
+    "inkling2mini-ud-iq4xs-64k": {
+      "provider": "local-8083",
+      "model_id": "inkling2mini-ud-iq4xs-64k",
+      "context_tier": "64k",
+      "start_script": "/home/ahmet/ai/PolyStrata/terminal/run-inkling2mini-ud-iq4xs.sh",
+      "enabled": false
+    },
+    "groot-q4km-64k": {
+      "provider": "local-8083",
+      "model_id": "groot-q4km-64k",
+      "context_tier": "64k",
+      "start_script": "/home/ahmet/ai/PolyStrata/terminal/run-groot-261023-q4_k_m.sh",
+      "enabled": true
+    }
+  }
+}

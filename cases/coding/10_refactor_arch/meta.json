@@ -1,0 +1,15 @@
+{
+  "id": "10_refactor_arch",
+  "category": "architectural_refactoring",
+  "timeout_s": 540,
+  "expected_context_tier": "32k",
+  "required_tools": [
+    "read",
+    "write",
+    "edit",
+    "bash"
+  ],
+  "max_score": 100,
+  "suite": "coding",
+  "weight": 2.0
+}

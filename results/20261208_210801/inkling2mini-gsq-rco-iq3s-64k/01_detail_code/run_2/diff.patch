@@ -1,0 +1,74 @@
+--- a/pydantic_ai_slim/pydantic_ai/durable_exec/_toolset.py
++++ b/pydantic_ai_slim/pydantic_ai/durable_exec/_toolset.py
+@@ -518,7 +518,7 @@
+ 
+ 
+ @dataclass
+-class _ToolReturnWithRawContent(_RecordsContentFiles):
++class _ToolReturnWithRawContent(_RecordsContentFiles, _CarriesSideEffects):
+     # Emitted only for a `ToolReturn` whose `content` holds an item that isn't `UserContent`. Loading
+     # `ToolReturn.content` validates each item as `UserContent`, which would turn a dict shaped like a file
+     # part into that part; this keeps such items as the tool returned them, so the run sees the same
+
+--- a/tests/durable_exec/test_durable_unit_side_effects.py
++++ b/tests/durable_exec/test_durable_unit_side_effects.py
+@@ -11,7 +11,7 @@
+ import copy
+ from collections.abc import AsyncIterator, Awaitable, Callable
+ from dataclasses import dataclass
+-from typing import Any
++from typing import Any, cast
+ 
+ import anyio
+ import pytest
+@@ -30,6 +30,9 @@
+     CallToolResult,
+     ToolConfig,
+     _ToolReturn,  # pyright: ignore[reportPrivateUsage]
++    _ToolReturnWithRawContent,  # pyright: ignore[reportPrivateUsage]
++    record_tool_call_result,
++    unwrap_tool_call_result,
+ )
+ from pydantic_ai.exceptions import ModelRetry, UserError
+ from pydantic_ai.messages import (
+@@ -44,6 +47,7 @@
+     SystemPromptPart,
+     TextPart,
+     ToolCallPart,
++    ToolReturn,
+     ToolReturnPart,
+     UserPromptPart,
+ )
+@@ -906,3 +910,32 @@
+     assert isinstance(source, CapabilitySource) and source.authority == 'user'
+     assert delivered(first.all_messages()) == delivered(plain.all_messages())
+     assert delivered(replayed.all_messages()) == delivered(plain.all_messages())
++
++
++async def test_raw_content_tool_return_carries_side_effects() -> None:
++    """A `ToolReturn` with a non-`UserContent` item records enqueued messages like any other result."""
++
++    async def body() -> ToolReturn[Any]:
++        ctx = RunContext[None](
++            deps=None,
++            model=TestModel(),
++            usage=RunUsage(),
++            tool_call_id='call-1',
++            tool_name='sync_files',
++            pending_messages=EnqueueGuard('activity', 'workflow'),
++            _event_stream_buffer=[],
++        )
++        ctx.enqueue('queued message.')
++        return ToolReturn('ok', content=[cast(Any, {'kind': 'image-url', 'url': 'https://example.com/a.png'})])
++
++    recorded = await record_tool_call_result(body())
++    assert isinstance(recorded, _ToolReturnWithRawContent)
++    assert recorded.side_effects is not None
++    [pending] = recorded.side_effects.enqueued
++    assert pending.messages[0].parts[0].content == 'queued message.'
++
++    decoded = JSON_CODEC.load(CallToolResult, JSON_CODEC.dump(CallToolResult, recorded))
++    assert decoded.side_effects is not None
++    assert unwrap_tool_call_result(decoded) == ToolReturn(
++        'ok', content=[cast(Any, {'kind': 'image-url', 'url': 'https://example.com/a.png'})]
++    )

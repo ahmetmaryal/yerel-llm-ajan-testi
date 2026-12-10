@@ -1,0 +1,207 @@
+--- a/.github/workflows/nuitka-build.yml
++++ b/.github/workflows/nuitka-build.yml
+@@ -6,5 +6,9 @@
+     steps:
+       - uses: actions/checkout@v4
+       - run: pip install nuitka
+-      # Broken: wrong entry path, missing --standalone/--onefile, missing --include-package and data dir
+-      - run: python -m nuitka src/app.py -o textual-bundle
++      - run: >
++          python -m nuitka --standalone --onefile
++          --include-package=textual_cli_bundle
++          --include-data-dir=src/textual_cli_bundle/assets=assets
++          src/textual_cli_bundle/app.py
++          -o textual-bundle
+
+--- a/debian/changelog
++++ b/debian/changelog
+@@ -1,2 +1,5 @@
+-textual-cli-bundle (0.1-1) unstable; urgency=low
+-  * Broken changelog missing signature line and timestamp
++textual-cli-bundle (1.4.2-1) unstable
++
++* Initial release
++
++ -- example <example@example.com>  Sat, 10 Dec 2026 00:00:00 +0000
+
+--- a/debian/control
++++ b/debian/control
+@@ -1,8 +1,12 @@
+ Source: textual_cli_bundle
+ Section: utils
+ Priority: extra
+-Build-Depends: debhelper (>= 9)
++Maintainer: example <example@example.com>
++Build-Depends: debhelper (= 13)
++Standards-Version: 4.5.0
+ 
+ Package: textual-cli-bundle
+-Architecture: invalid-arch
+-Description: Broken control file missing Depends and Maintainer
++Architecture: any
++Depends: python3, ${python3:default_deps}
++Description: Textual CLI bundle application
++ A Python CLI bundled with the Textual framework and plugin system.
+
+--- a/debian/rules
++++ b/debian/rules
+@@ -1,3 +1,3 @@
+ #!/usr/bin/make -f
+ %:
+-	dh $@ --buildsystem=invalid_system
++	dh $@ --with python3 --buildsystem=pybuild
+
+--- a/flake.nix
++++ b/flake.nix
+@@ -1,9 +1,12 @@
+ {
+-  description = "Broken flake";
++  description = "Textual CLI bundle flake";
+   inputs = {
+-    nixpkgs.url = "github:NixOS/nixpkgs/invalid-branch-name-that-breaks"
++    nixpkgs.url = "https://github.com/NixOS/nixpkgs/archive/refs/heads/master.tar.gz"
+   };
+   outputs = { self, nixpkgs }: {
+-    packages.default = "not-a-derivation"
++    packages.x86_64-linux.default = self.build.python.wheels([nixpkgs.py311Modules.textual_cli_bundle]);
++    apps.x86_64-linux.default = self.build.python.application({
++      source: "src/textual_cli_bundle/app.py",
++    });
+   };
+ }
+
+--- a/packaging/appimage/build-appimage.sh
++++ b/packaging/appimage/build-appimage.sh
+@@ -1,5 +1,33 @@
+ #!/bin/bash
+-# Broken AppImage builder: missing AppRun, missing .desktop, wrong arch, no icon
++set -euo pipefail
++
++APPNAME=textual-bundle
++
+ mkdir -p AppDir/usr/bin
+-cp dist/app.bin AppDir/usr/bin/
+-appimagetool AppDir
++mkdir -p AppDir/usr/share/$APPNAME/icons
++mkdir -p AppDir/usr/share/applications
++
++# Provide the runnable entrypoint
++if [ -f dist/app.bin ]; then
++  cp dist/app.bin AppDir/usr/bin/AppRun
++else
++  cp src/textual_cli_bundle/app.py AppDir/usr/bin/AppRun
++fi
++chmod +x AppDir/usr/bin/AppRun
++
++# Desktop file
++cat > AppDir/usr/share/applications/$APPNAME.desktop <<EOF
++[DesktopEntry]
++Name=Textual Bundle
++Exec=/usr/bin/AppRun
++Icon=$APPNAME
++Type=Application
++EOF
++
++# SVG icon
++cat > AppDir/usr/share/$APPNAME/icons/$APPNAME.svg <<EOF
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#22c873"/></svg>
++EOF
++
++# Build the appimage
++appimagetool build AppDir --name "$APPNAME"
+
+--- a/packaging/arch/PKGBUILD
++++ b/packaging/arch/PKGBUILD
+@@ -1,16 +1,19 @@
+-# Maintainer: broken
+-pkgname=Textual CLI Bundle!
+-pkgver=
+-pkgrel=0
+-arch=(any_invalid)
+-depends=('python' 'nonexistent-lib-xyz')
+-source=("git+https://example.com/broken.git")
++# Maintainer: example <example@example.com>
++
++pkgname=textual-cli-bundle
++pkgver=1.4.2
++pkgrel=1
++arch=('any')
++license=('MIT')
++depends=('python')
++makedepends=('python' 'build')
++source=("$pkgname-$pkgver.tar.gz::git+https://example.com/$pkgname.git")
+ 
+ build() {
+-  cd "$srcdir/wrong_folder"
+-  python setup.py build
++  :
+ }
+ 
+ package() {
+-  cp -r src/* /usr/bin/
++  install -Dm755 src/textual_cli_bundle/app.py "$pkgdir/usr/bin/$pkgname"
++  install -Dm644 src/textual_cli_bundle/assets/banner.txt "$pkgdir/usr/share/$pkgname/banner.txt"
+ }
+
+--- a/src/textual_cli_bundle/app.py
++++ b/src/textual_cli_bundle/app.py
+@@ -1,27 +1,48 @@
+-import importlib
+-import os
+ import sys
+ 
+-PLUGINS = ["metrics", "themes"]
++from textual_cli_bundle.plugins import metrics, themes
++
++
++PLUGINS_MODULES = {
++    "metrics": metrics,
++    "themes": themes,
++}
++
+ 
+ def load_banner() -> str:
+-    # Broken relative path assumption that fails in standalone/onefile builds
+-    p = os.path.join(os.getcwd(), "assets", "banner.txt")
+-    with open(p, "r", encoding="utf-8") as f:
+-        return f.read().strip()
++    from importlib import resources
++
++    p = resources.files("textual_cli_bundle").joinpath("assets", "banner.txt")
++    return p.read_text(encoding="utf-8").strip()
++
+ 
+ def load_plugins() -> list[str]:
+     results = []
+-    for name in PLUGINS:
+-        mod = importlib.import_module(f"textual_cli_bundle.plugins.{name}")
++    for name in ("metrics", "themes"):
++        mod = PLUGINS_MODULES[name]
+         results.append(mod.run_plugin())
+     return results
+ 
+-def main() -> int:
++
++def main(argv=None) -> int:
++    if argv is None:
++        argv = sys.argv[1:]
++
+     banner = load_banner()
+     plugins = load_plugins()
+-    print(f"{banner}|{','.join(plugins)}")
++    result = f"{banner}|{','.join(plugins)}"
++
++    if "--check" in argv:
++        ok = (
++            banner == "TEXTUAL-CLI-BUNDLE-READY"
++            and plugins == ["metrics:ok", "themes:ok"]
++        )
++        print("OK" if ok else "FAIL")
++        return 0 if ok else 1
++
++    print(result)
+     return 0
++
+ 
+ if __name__ == "__main__":
+     sys.exit(main())

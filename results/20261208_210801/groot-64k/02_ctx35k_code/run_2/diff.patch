@@ -1,0 +1,42 @@
+--- a/src/textual/pilot.py
++++ b/src/textual/pilot.py
+@@ -437,6 +437,7 @@
+             control=control,
+         )
+ 
++        await self.pause()
+         offset = Offset(message_arguments["x"], message_arguments["y"])
+         if offset not in screen.region:
+             raise OutOfBounds(
+
+--- a/tests/test_screen_padding_fix.py
++++ b/tests/test_screen_padding_fix.py
+@@ -0,0 +1,28 @@
++from textual.app import App, ComposeResult
++from textual.screen import Screen
++from textual.widgets import Label
++
++
++class PaddedScreen(Screen):
++    DEFAULT_CSS = """
++    PaddedScreen {
++        padding: 2 4;
++    }
++    """
++
++    def compose(self) -> ComposeResult:
++        yield Label("Hello padded screen")
++
++
++class PaddingCrashApp(App):
++    def on_mount(self) -> None:
++        self.push_screen(PaddedScreen())
++
++
++async def test_screen_padding_render_and_pilot() -> None:
++    app = PaddingCrashApp()
++    async with app.run_test(size=(80, 24)) as pilot:
++        await pilot.pause()
++        assert isinstance(app.screen, PaddedScreen)
++        assert app.screen.size.width == 80
++        assert app.screen.size.height == 24

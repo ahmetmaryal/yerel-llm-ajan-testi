@@ -1,0 +1,14 @@
+{
+  "id": "06_weird_files",
+  "category": "weird_file_formats",
+  "timeout_s": 420,
+  "expected_context_tier": "16k",
+  "required_tools": [
+    "bash",
+    "read",
+    "write"
+  ],
+  "max_score": 100,
+  "suite": "daily",
+  "weight": 2.0
+}

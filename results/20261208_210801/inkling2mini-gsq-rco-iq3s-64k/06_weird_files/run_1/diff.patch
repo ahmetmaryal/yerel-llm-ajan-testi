@@ -1,0 +1,105 @@
+--- a/normalized_inventory.json
++++ b/normalized_inventory.json
+@@ -0,0 +1,30 @@
++{
++  "active_users": [
++    {
++      "id": 101,
++      "name": "Şebnem Öztürk",
++      "city": "İzmir"
++    },
++    {
++      "id": 102,
++      "name": "Çağrı Yılmaz",
++      "city": "İstanbul"
++    },
++    {
++      "id": 104,
++      "name": "Işıl Aydın",
++      "city": "Eskişehir"
++    }
++  ],
++  "valid_ok_bytes": 5000,
++  "avg_enabled_latency_ms": 15.33,
++  "binary_header": {
++    "magic": "WIRD",
++    "version": 2,
++    "checksums": [
++      270544960,
++      2864434397,
++      16711935
++    ]
++  }
++}
+--- a/parse_weird.py
++++ b/parse_weird.py
+@@ -0,0 +1,69 @@
++#!/usr/bin/env python3
++import csv
++import gzip
++import json
++import sqlite3
++import struct
++from pathlib import Path
++
++DATA = Path("data")
++
++def parse_csv():
++    rows = []
++    with open(DATA / "legacy_cp1254.csv", "rb") as f:
++        text = f.read().decode("cp1254")
++    for row in csv.DictReader(text.splitlines(), delimiter=";"):
++        status = (row.get("status") or "").strip().lower()
++        if status != "active":
++            continue
++        rows.append({
++            "id": int(row["id"].strip()),
++            "name": row["name"].strip(),
++            "city": row["city"].strip(),
++        })
++    rows.sort(key=lambda r: r["id"])
++    return rows
++
++def parse_events():
++    total = 0
++    with gzip.open(DATA / "events.jsonl.gz", "rt", encoding="utf-8", errors="replace") as f:
++        for line in f:
++            line = line.strip()
++            if not line:
++                continue
++            try:
++                obj = json.loads(line)
++            except json.JSONDecodeError:
++                continue
++            if isinstance(obj, dict) and obj.get("ok") is True:
++                b = obj.get("bytes")
++                if isinstance(b, (int, float)) and not isinstance(b, bool):
++                    total += int(b)
++    return total
++
++def parse_metrics():
++    conn = sqlite3.connect(DATA / "metrics.sqlite")
++    cur = conn.execute("SELECT latency_ms FROM node_metrics WHERE enabled = 1")
++    latencies = [r[0] for r in cur if r[0] is not None]
++    conn.close()
++    return round(sum(latencies) / len(latencies), 2) if latencies else 0.0
++
++def parse_binary():
++    data = (DATA / "blob_header.bin").read_bytes()
++    magic = data[0:4].decode("ascii")
++    version, count = struct.unpack("<HH", data[4:8])
++    checksums = list(struct.unpack(f"<{count}I", data[8:8 + 4 * count]))
++    return {"magic": magic, "version": version, "checksums": checksums}
++
++def main():
++    inventory = {
++        "active_users": parse_csv(),
++        "valid_ok_bytes": parse_events(),
++        "avg_enabled_latency_ms": parse_metrics(),
++        "binary_header": parse_binary(),
++    }
++    with open("normalized_inventory.json", "w", encoding="utf-8") as f:
++        json.dump(inventory, f, ensure_ascii=False, indent=2)
++
++if __name__ == "__main__":
++    main()

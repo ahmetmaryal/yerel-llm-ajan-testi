@@ -1,0 +1,14 @@
+{
+  "id": "12_concurrency_race",
+  "category": "async_concurrency_bug",
+  "timeout_s": 720,
+  "expected_context_tier": "32k",
+  "required_tools": [
+    "read",
+    "edit",
+    "bash"
+  ],
+  "max_score": 100,
+  "suite": "coding",
+  "weight": 2.5
+}

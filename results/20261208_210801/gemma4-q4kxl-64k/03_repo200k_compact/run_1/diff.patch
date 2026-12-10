@@ -1,0 +1,194 @@
+--- a/.github/workflows/appimage.yml
++++ b/.github/workflows/appimage.yml
+@@ -5,4 +5,10 @@
+     runs-on: ubuntu-latest
+     steps:
+       - uses: actions/checkout@v4
+-      - run: ./packaging/appimage/build-appimage.sh
++      - name: Install appimagetool
++        run: |
++          sudo wget https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage -O /usr/local/bin/appimagetool
++          sudo chmod +x /usr/local/bin/appimagetool
++      - run: chmod +x ./packaging/appimage/build-appimage.sh
++      - name: Build AppImage
++        run: ./packaging/appimage/build-appimage.sh
+
+--- a/.github/workflows/nuitka-build.yml
++++ b/.github/workflows/nuitka-build.yml
+@@ -5,6 +5,9 @@
+     runs-on: ubuntu-latest
+     steps:
+       - uses: actions/checkout@v4
++      - name: Set up Python
++        uses: actions/setup-python@v5
++        with:
++          python-version: '3.10'
+       - run: pip install nuitka
+-      # Broken: wrong entry path, missing --standalone/--onefile, missing --include-package and data dir
+-      - run: python -m nuitka src/app.py -o textual-bundle
++      - run: python -m nuitka --standalone --onefile --include-package=textual_cli_bundle --include-data-dir=src/textual_cli_bundle/assets=textual_cli_bundle/assets src/textual_cli_bundle/app.py -o textual-bundle
+
+--- a/debian/changelog
++++ b/debian/changelog
+@@ -1,2 +1,5 @@
+-textual-cli-bundle (0.1-1) unstable; urgency=low
+-  * Broken changelog missing signature line and timestamp
++textual-cli-bundle (8.2.8-1) unstable; urgency=low
++
++  * Fixed broken Debian packaging files.
++
++-- Textualize <will@textualize.io>  Wed, 08 Dec 2026 12:00:00 +0000
+
+--- a/debian/control
++++ b/debian/control
+@@ -1,8 +1,10 @@
+-Source: textual_cli_bundle
++Source: textual-cli-bundle
+ Section: utils
+ Priority: extra
+-Build-Depends: debhelper (>= 9)
++Maintainer: Textualize <will@textualize.io>
++Build-Depends: debhelper (>= 13) python3 build
+ 
+ Package: textual-cli-bundle
+-Architecture: invalid-arch
+-Description: Broken control file missing Depends and Maintainer
++Architecture: all
++Description: Modern Text User Interface framework (CLI Bundle)
++ A broken control file missing Depends and Maintainer
+
+--- a/debian/rules
++++ b/debian/rules
+@@ -1,3 +1,4 @@
+ #!/usr/bin/make -f
++
+ %:
+-	dh $@ --buildsystem=invalid_system
++	dh $@ --with python3 --buildsystem=pybuild
+
+--- a/flake.nix
++++ b/flake.nix
+@@ -1,9 +1,22 @@
+ {
+-  description = "Broken flake";
++  description = "Textual CLI Bundle";
++
+   inputs = {
+-    nixpkgs.url = "github:NixOS/nixpkgs/invalid-branch-name-that-breaks"
++    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+   };
+-  outputs = { self, nixpkgs }: {
+-    packages.default = "not-a-derivation"
+-  };
++
++  outputs = { self, nixpkgs }:
++    let
++      system = "x86_64-linux";
++      pkgs = nixpkgs.legacyPackages.${system};
++    in {
++      packages.${system}.default = pkgs.stdenv.mkDerivation {
++        name = "textual-cli-bundle";
++        buildInputs = [ pkgs.python3 ];
++      };
++
++      apps.${system}.default = nixpkgs.legacyPackages.${system}.writeShellApplication "textual-cli-bundle" ''
++        echo "Run the application here"
++      `;
++    };
+ }
+
+--- a/packaging/appimage/build-appimage.sh
++++ b/packaging/appimage/build-appimage.sh
+@@ -1,5 +1,40 @@
+ #!/bin/bash
+-# Broken AppImage builder: missing AppRun, missing .desktop, wrong arch, no icon
++set -e
++
++# Ensure we have a binary to bundle.
++if [ ! -f "textual-bundle" ]; then
++    echo "Error: textual-bundle not found."
++    exit 1
++fi
++
+ mkdir -p AppDir/usr/bin
+-cp dist/app.bin AppDir/usr/bin/
++
++# Copy the binary
++cp textual-bundle AppDir/usr/bin/textual-bundle
++
++# Create AppRun
++cat <<EOF > AppDir/AppRun
++#!/bin/bash
++HERE="\$(dirname "\$\0")"
++exec "\$HERE/usr/bin/textual-bundle" "\$@"
++EOF
++chmod +x AppDir/AppRun
++
++# Create .desktop file
++cat <<EOF > AppDir/textual-bundle.desktop
++[Desktop Entry]
++Type=Application
++Name=Textual Bundle
++Exec=textual-bundle
++Icon=textual-bundle
++Categories=Utility;
++EOF
++
++# Use an existing icon if possible, otherwise create a placeholder
++if [ -f "icon.svg" ]; then
++    cp icon.svg AppDir/textual-bundle.svg
++else
++    echo '<svg width="100" height="100"><circle cx="50" cy="50" r="40" fill="blue"/></svg>' > AppDir/textual-bundle.svg
++fi
++
+ appimagetool AppDir
+
+--- a/packaging/arch/PKGBUILD
++++ b/packaging/arch/PKGBUILD
+@@ -1,16 +1,22 @@
+-# Maintainer: broken
+-pkgname=Textual CLI Bundle!
+-pkgver=
++# Maintainer: Textualize <will@textualize.io>
++pkgname=textual-cli-bundle
++pkgver=8.2.8
+ pkgrel=0
+-arch=(any_invalid)
+-depends=('python' 'nonexistent-lib-xyz')
+-source=("git+https://example.com/broken.git")
++arch=('any')
++license='MIT'
++depends=('python' 'rich' 'markdown-it-py' 'mdit-py-plugins' 'typing-extensions' 'platformdirs' 'pygments')
++makedepends=('git')
++source=("${pkgname}-${pkgver}.src.tar.gz::https://github.com/Textualize/textual/archive/v${pkgver}.tar.gz")
++sha256sums=('SKIP')
++
++prepare() {
++  cd "${srcdir}/${pkgname}-${pkgver}"
++}
+ 
+ build() {
+-  cd "$srcdir/wrong_folder"
+-  python setup.py build
++  python -m pip install . --prefix=/usr/local --root="${srcdir}/package"
+ }
+ 
+ package() {
+-  cp -r src/* /usr/bin/
+-}
++  cp -ra "${srcdir}/package/"* "${pkgdir}/"
++}
+--- a/src/textual_cli_bundle/app.py
++++ b/src/textual_cli_bundle/app.py
+@@ -5,8 +5,9 @@
+ PLUGINS = ["metrics", "themes"]
+ 
+ def load_banner() -> str:
+-    # Broken relative path assumption that fails in standalone/onefile builds
+-    p = os.path.join(os.getcwd(), "assets", "banner.txt")
++    # Use __file__ to find assets relative to the module location for Nuitka compatibility
++    base_dir = os.path.dirname(os.path.abspath(__file__))
++    p = os.path.join(base_dir, "assets", "banner.txt")
+     with open(p, "r", encoding="utf-8") as f:
+         return f.read().strip()
+ 

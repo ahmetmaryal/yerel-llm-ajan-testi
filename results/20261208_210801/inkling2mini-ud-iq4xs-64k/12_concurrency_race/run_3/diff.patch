@@ -1,0 +1,60 @@
+--- a/scheduler/pool.py
++++ b/scheduler/pool.py
+@@ -3,19 +3,49 @@
+ class AsyncBatchDispatcher:
+     def __init__(self, worker_fn):
+         self.worker_fn = worker_fn
+-        self._inflight = {}
++        self._inflight = {}  # key -> (future, task)
+         self._closed = False
+ 
+     async def submit(self, key, payload):
+-        if key in self._inflight:
+-            return await self._inflight[key]
+-        task = asyncio.create_task(self.worker_fn(key, payload))
+-        self._inflight[key] = task
++        if self._closed:
++            raise RuntimeError("AsyncBatchDispatcher is shut down")
++        entry = self._inflight.get(key)
++        if entry is not None:
++            fut, _task = entry
++            # shield so a cancelled caller does not cancel the shared work
++            return await asyncio.shield(fut)
++
++        loop = asyncio.get_running_loop()
++        fut = loop.create_future()
++
++        def _consume_exception(f):
++            if not f.cancelled() and f.exception() is not None:
++                pass  # keep exception from surfacing as "never retrieved"
++
++        fut.add_done_callback(_consume_exception)
++
++        async def run():
++            try:
++                res = await self.worker_fn(key, payload)
++            except BaseException as e:
++                if not fut.done():
++                    fut.set_exception(e)
++            else:
++                if not fut.done():
++                    fut.set_result(res)
++            finally:
++                self._inflight.pop(key, None)
++
++        task = asyncio.create_task(run())
++        self._inflight[key] = (fut, task)
+         try:
+-            res = await task
+-            return res
++            return await asyncio.shield(fut)
+         finally:
+-            self._inflight.pop(key, None)
++            # caller may be cancelled; the worker keeps running in background
++            pass
+ 
+     async def shutdown(self):
+         self._closed = True
++        while self._inflight:
++            tasks = list({t for _, t in self._inflight.values()})
++            await asyncio.gather(*tasks, return_exceptions=True)

@@ -1,0 +1,179 @@
+--- a/repro.py
++++ b/repro.py
+@@ -0,0 +1,25 @@
++from dataclasses import dataclass, replace, field
++from typing import Any, Literal
++
++class _RecordsContentFiles:
++    pass
++
++@dataclass
++class _ToolReturnWithRawContent(_RecordsContentFiles):
++    result: Any
++    kind: Literal['tool_return_with_raw_content'] = 'tool_return_with_raw_content'
++
++def record_tool_call_result(result, effects):
++    return replace(result, side_effects=effects) if effects else result
++
++class MockEffects:
++    pass
++
++try:
++    res = _ToolReturnWithRawContent(result={"foo": "bar"})
++    print("Created result successfully")
++    record_tool_call_result(res, MockEffects())
++except TypeError as e:
++    print(f"Caught expected error: {e}")
++except Exception as e:
++    print(f"Caught unexpected error: {type(e).__name__}: {e}")
+
+--- a/repro_final.py
++++ b/repro_final.py
+@@ -0,0 +1,23 @@
++from dataclasses import dataclass, field, replace
++from typing import Any, Literal
++
++class _RecordsContentFiles: pass
++class RecordedSideEffects: pass
++
++@dataclass(kw_only=True) # MAKE IT KW-ONLY!
++class _CarriesSideEffects:
++    side_effects: Any = None
++
++@dataclass
++class _ToolReturnWithRawContent(_RecordsContentFiles, _CarriesSideEffects):
++    result: str
++    _: KW_ONLY
++    kind: Literal['tool_return_with_raw_content'] = 'tool_return_with_raw_content'
++
++res = _ToolReturnWithRawContent(result="ok")
++try:
++    new_res = replace(res, side_effects=None)
++    print("Success!")
++except Exception as e:
++    import traceback
++    traceback.print_exc()
+
+--- a/repro_fixed.py
++++ b/repro_fixed.py
+@@ -0,0 +1,30 @@
++from dataclasses import dataclass, field, replace
++from typing import Any, Literal
++
++class _RecordsContentFiles:
++    pass
++
++@dataclass(kw_only=True)
++class _CarriesSideEffects:
++    side_effects: Any = field(default=None, compare=False)
++
++@dataclass
++class _ToolReturnWithRawContent(_RecordsContentFiles, _CarriesSideEffects):
++    result: Any
++    kind: Literal['tool_return_with_raw_content'] = 'tool_return_with_raw_content'
++
++def record_tool_call_result(result, effects):
++    return replace(result, side_effects=effects) if effects else result
++
++class MockEffects:
++    pass
++
++try:
++    res = _ToolReturnWithRawContent(result={"foo": "bar"})
++    print("Created result successfully")
++    new_res = record_tool_call_result(res, MockEffects())
++    print("Success with replace!")
++except TypeError as e:
++    print(f"Caught error: {e}")
++except Exception as e:
++    print(f"Caught unexpected error: {type(e).__name__}: {e}")
+
+--- a/test_existing.py
++++ b/test_existing.py
+@@ -0,0 +1,23 @@
++from dataclasses import dataclass, field, replace
++from typing import Any, Literal
++
++class _RecordsContentFiles: pass
++class RecordedSideEffects: pass
++
++class _CarriesSideEffects:
++    side_effects: Any = None
++
++@dataclass
++class _ToolReturn(_RecordsContentFiles, _CarriesSideEffects):
++    result: str
++    _: KW_ONLY # wait, I'll use the real way
++    kind: Literal['tool_return'] = 'tool_return'
++
++# Wait, in the real code it was:
++@dataclass
++class _ToolReturn(_RecordsContentFiles, _CarriesSideEffects):
++    result: Any 
++    _: KW_ONLY # this is a sentinel
++    kind: str = 'tool_return'
++
++# Let me try to recreate exactly what is in the file.
+
+--- a/test_inheritance.py
++++ b/test_inheritance.py
+@@ -0,0 +1,9 @@
++from dataclasses import dataclass, field, fields
++class Base:
++    side_effects = None # This is not a field if it doesn't have type annotation and is NOT in @dataclass
++
++@dataclass
++class Sub(Base):
++    x: int = 1
++
++print(f"Fields of Sub: {fields(Sub)}")
+
+--- a/test_inheritance2.py
++++ b/test_inheritance2.py
+@@ -0,0 +1,11 @@
++from dataclasses import dataclass, field, fields
++from typing import Any
++
++class Base:
++    side_effects: Any = None # It has an annotation!
++
++@dataclass
++class Sub(Base):
++    x: int = 1
++
++print(f"Fields of Sub: {fields(Sub)}")
+
+--- a/test_inheritance3.py
++++ b/test_inheritance3.py
+@@ -0,0 +1,12 @@
++from dataclasses import dataclass, fields
++from typing import Any, get_type_hints
++
++class Base:
++    side_effects: Any = None
++
++@dataclass
++class Sub(Base):
++    x: int = 1
++
++print("Fields of Sub:", [f.name for f in fields(Sub)])
++print("Type hints of Sub:", list(get_type_hints(Sub).keys()))
+
+--- a/test_kwonly.py
++++ b/test_kwonly.py
+@@ -0,0 +1,15 @@
++from dataclasses import dataclass, fields, KW_ONLY
++from typing import Literal
++
++@dataclass
++class Sub:
++    a: int
++    _: KW_ONLY
++    b: int = 1
++
++print(fields(Sub))
++try:
++    s = Sub(2)
++    print("Success!")
++except Exception as e:
++    print(f"Failed with error: {e}")

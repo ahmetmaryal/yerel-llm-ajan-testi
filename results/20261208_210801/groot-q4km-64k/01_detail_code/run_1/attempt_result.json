@@ -1,0 +1,112 @@
+{
+  "case_id": "01_detail_code",
+  "run_index": 1,
+  "category": "detail_coding",
+  "expected_context_tier": "8k",
+  "elapsed_s": 115.06,
+  "agent_rc": 0,
+  "score": 100,
+  "passed": true,
+  "telemetry": {
+    "input_tokens": 18706,
+    "output_tokens": 4454,
+    "cache_read_tokens": 183287,
+    "cache_write_tokens": 0,
+    "total_tokens": 206447,
+    "compaction_count": 0,
+    "compaction_tokens_before": [],
+    "assistant_turns": 13,
+    "tool_calls_total": 12,
+    "tool_calls_by_name": {
+      "read": 8,
+      "bash": 3,
+      "edit": 1
+    },
+    "tool_errors": 0,
+    "last_stop_reason": "stop",
+    "agent_error": null
+  },
+  "engine": {
+    "start_script": "/home/ahmet/ai/PolyStrata/terminal/run-groot-261023-q4_k_m.sh",
+    "engine_config_path": "/home/ahmet/ai/PolyStrata/terminal/strata-groot-261023-q4_k_m.json",
+    "model_path": "/home/ahmet/ai/PolyStrata-data/models/groot-261023-Q4_K_M/groot-19B-A3B-261023-Q4_KM.gguf",
+    "draft_model_path": null,
+    "max_context": "65536",
+    "kv_cache_quant": "q8_0",
+    "kv_whole": true,
+    "prompt_batch": "1024",
+    "expert_swaps": "0",
+    "defer_rank": "4",
+    "threads": "8",
+    "prompt_cache": "4",
+    "vram_reserve_mib": "512",
+    "backend": "hip",
+    "sampling": {
+      "temperature": 0.7,
+      "top_p": 0.9,
+      "top_k": 40,
+      "repeat_penalty": 1.08
+    },
+    "raw_args": [
+      "--model",
+      "/home/ahmet/ai/PolyStrata-data/models/groot-261023-Q4_K_M/groot-19B-A3B-261023-Q4_KM.gguf",
+      "--max-context",
+      "65536",
+      "--expert-profile",
+      "/home/ahmet/ai/PolyStrata-data/packs/groot-261023-Q4_k_m/expert-profile.txt",
+      "--kv",
+      "q8_0",
+      "--kv-whole",
+      "--prompt-batch",
+      "1024",
+      "--expert-swaps",
+      "0",
+      "--defer-rank",
+      "4",
+      "--threads",
+      "8",
+      "--conversation-cache-mib",
+      "0",
+      "--prompt-cache",
+      "4",
+      "--vram-reserve-mib",
+      "512",
+      "--stage-ring",
+      "1",
+      "--stage-ahead",
+      "256",
+      "--cold-lut"
+    ]
+  },
+  "harness": {
+    "harness": "pi-coding-agent",
+    "pi_command": [
+      "/usr/bin/pi"
+    ],
+    "pi_version": "",
+    "harness_dir": "/home/ahmet/ai/local-agent-bench/configs/harness",
+    "compaction_config": {
+      "enabled": true,
+      "reserveTokens": 16384,
+      "keepRecentTokens": 4096
+    },
+    "extensions": [
+      "autonomous-guard.ts",
+      "local-tools.ts",
+      "output-guard.ts"
+    ],
+    "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "grep",
+      "find",
+      "ls",
+      "mcp_call",
+      "rea"
+    ]
+  },
+  "details": "......ss..................ssssssss...................................... [ 98%]\n.                                                                        [100%]\ncollection of 73 tests took 0.6s\nslowest test modules to collect: tests/durable_exec/test_dbos.py (0.38s), tests/durable_exec/test_durable_exec_compat.py (0.12s), tests/durable_exec/test_durable_unit_side_effects.py (0.06s)\nResults (2.20s):\n        63 passed\n        11 skipped\n         1 deselected",
+  "artifacts_dir": "/home/ahmet/ai/local-agent-bench/results/20261209_222546/groot-q4km-64k/01_detail_code/run_1"
+}

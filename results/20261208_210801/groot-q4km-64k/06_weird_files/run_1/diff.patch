@@ -1,0 +1,132 @@
+--- a/normalized_inventory.json
++++ b/normalized_inventory.json
+@@ -0,0 +1,30 @@
++{
++  "active_users": [
++    {
++      "id": 101,
++      "name": "Şebnem Öztürk",
++      "city": "İzmir"
++    },
++    {
++      "id": 102,
++      "name": "Çağrı Yılmaz",
++      "city": "İstanbul"
++    },
++    {
++      "id": 104,
++      "name": "Işıl Aydın",
++      "city": "Eskişehir"
++    }
++  ],
++  "valid_ok_bytes": 5000,
++  "avg_enabled_latency_ms": 15.33,
++  "binary_header": {
++    "magic": "WIRD",
++    "version": 2,
++    "checksums": [
++      270544960,
++      2864434397,
++      16711935
++    ]
++  }
++}
+--- a/parse_weird.py
++++ b/parse_weird.py
+@@ -0,0 +1,96 @@
++import json
++import gzip
++import struct
++import sqlite3
++import os
++
++workspace = os.path.dirname(os.path.abspath(__file__))
++data_dir = os.path.join(workspace, 'data')
++
++
++def parse_active_users():
++    path = os.path.join(data_dir, 'legacy_cp1254.csv')
++    with open(path, 'rb') as f:
++        raw = f.read()
++    text = raw.decode('cp1254')
++    lines = text.splitlines()
++    # skip header
++    rows = []
++    for line in lines[1:]:
++        if not line.strip():
++            continue
++        parts = line.split(';')
++        if len(parts) < 4:
++            continue
++        uid, name, city, status = parts[0], parts[1], parts[2], parts[3]
++        if status.strip().lower() != 'active':
++            continue
++        rows.append({
++            "id": int(uid),
++            "name": name,
++            "city": city
++        })
++    rows.sort(key=lambda r: r["id"])
++    return rows
++
++
++def parse_events():
++    path = os.path.join(data_dir, 'events.jsonl.gz')
++    total = 0
++    with gzip.open(path, 'rt', encoding='utf-8', errors='replace') as f:
++        for line in f:
++            line = line.strip()
++            if not line:
++                continue
++            try:
++                obj = json.loads(line)
++            except Exception:
++                continue
++            if isinstance(obj, dict) and obj.get('ok') is True:
++                total += int(obj.get('bytes', 0))
++    return total
++
++
++def parse_metrics():
++    path = os.path.join(data_dir, 'metrics.sqlite')
++    conn = sqlite3.connect(path)
++    cur = conn.cursor()
++    cur.execute("SELECT latency_ms FROM node_metrics WHERE enabled = 1")
++    rows = cur.fetchall()
++    conn.close()
++    if not rows:
++        return 0.0
++    avg = sum(r[0] for r in rows) / len(rows)
++    return round(avg, 2)
++
++
++def parse_binary_header():
++    path = os.path.join(data_dir, 'blob_header.bin')
++    with open(path, 'rb') as f:
++        data = f.read()
++    magic = data[0:4].decode('ascii')
++    version = struct.unpack('<H', data[4:6])[0]
++    count = struct.unpack('<H', data[6:8])[0]
++    checksums = [struct.unpack('<I', data[8 + 4 * i:12 + 4 * i])[0] for i in range(count)]
++    return {
++        "magic": magic,
++        "version": version,
++        "checksums": checksums
++    }
++
++
++def main():
++    result = {
++        "active_users": parse_active_users(),
++        "valid_ok_bytes": parse_events(),
++        "avg_enabled_latency_ms": parse_metrics(),
++        "binary_header": parse_binary_header()
++    }
++    out_path = os.path.join(workspace, 'normalized_inventory.json')
++    with open(out_path, 'w', encoding='utf-8') as f:
++        json.dump(result, f, ensure_ascii=False, indent=2)
++    print(json.dumps(result, ensure_ascii=False, indent=2))
++
++
++if __name__ == '__main__':
++    main()

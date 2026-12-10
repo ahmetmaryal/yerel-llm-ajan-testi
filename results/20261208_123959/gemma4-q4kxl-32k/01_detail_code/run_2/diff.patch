@@ -1,0 +1,107 @@
+--- a/pydantic_ai_slim/pydantic_ai/durable_exec/_toolset.py
++++ b/pydantic_ai_slim/pydantic_ai/durable_exec/_toolset.py
+@@ -517,8 +517,8 @@
+     tools: list[str] | None = None
+ 
+ 
+-@dataclass
+-class _ToolReturnWithRawContent(_RecordsContentFiles):
++@dataclass(kw_only=True)
++class _ToolReturnWithRawContent(_RecordsContentFiles, _CarriesSideEffects):
+     # Emitted only for a `ToolReturn` whose `content` holds an item that isn't `UserContent`. Loading
+     # `ToolReturn.content` validates each item as `UserContent`, which would turn a dict shaped like a file
+     # part into that part; this keeps such items as the tool returned them, so the run sees the same
+
+--- a/reproduce_error.py
++++ b/reproduce_error.py
+@@ -0,0 +1,42 @@
++from dataclasses import dataclass, replace, field
++from typing import Any, Literal, ClassVar
++
++@dataclass
++class _RecordsContentFiles:
++    pass
++
++@dataclass(kw_only=True)
++class _CarriesSideEffects:
++    side_effects: Any = None
++
++@dataclass
++class _ToolReturnWithRawContentResult:
++    return_value: Any
++    content: list[Any]
++    metadata: dict | None
++    tools: list | None
++
++@dataclass(kw_only=True)
++class _ToolReturnWithRawContent(_RecordsContentFiles):
++    result: _ToolReturnWithRawContentResult
++    kind: Literal['tool_return_with_raw_content'] = 'tool_return_with_raw_content'
++
++def reproduce():
++    res = _ToolReturnWithRawContent(
++        result=_ToolReturnWithRawContentResult(
++            return_value=None,
++            content=[{"type": "text", "text": "hello"}],
++            metadata=None,
++            tools=[]
++        )
++    )
++    print("Instance of _ToolReturnWithRawContent created.")
++    try:
++        # Try to replace side_effects as the error suggests
++        new_res = replace(res, side_effects={"some": "effect"})
++        print("Successfully replaced side_effects!")
++    except Exception as e:
++        print(f"Caught expected exception: {type(e).__name__}: {e}")
++
++if __name__ == "__main__":
++    reproduce()
+
+--- a/reproduce_fixed.py
++++ b/reproduce_fixed.py
+@@ -0,0 +1,44 @@
++from dataclasses import dataclass, replace, field
++from typing import Any, Literal, ClassVar
++
++@dataclass
++class _RecordsContentFiles:
++    pass
++
++@dataclass(kw_only=True)
++class _CarriesSideEffects:
++    side_effects: Any = None
++
++@dataclass
++class _ToolReturnWithRawContentResult:
++    return_value: Any
++    content: list[Any]
++    metadata: dict | None
++    tools: list | None
++
++@dataclass(kw_only=True)
++class _ToolReturnWithRawContent(_RecordsContentFiles, _CarriesSideEffects):
++    result: _ToolReturnWithRawContentResult
++    kind: Literal['tool_return_with_raw_content'] = 'tool_return_with_raw_content'
++
++def reproduce():
++    res = _ToolReturnWithRawContent(
++        result=_ToolReturnWithRawContentResult(
++            return_value=None,
++            content=[{"type": "text", "text": "hello"}],
++            metadata=None,
++            tools=[]
++        )
++    )
++    print("Instance of _ToolReturnWithRawContent created.")
++    try:
++        # Try to replace side_effects as the error suggests
++        new_res = replace(res, side_effects={"some": "effect"})
++        print("Successfully replaced side_effects!")
++        if new_res.side_effects == {"some": "effect"}:
++             print("Verification successful: side_effects was updated.")
++    except Exception as e:
++        print(f"Caught unexpected exception: {type(e).__name__}: {e}")
++
++if __name__ == "__main__":
++    reproduce()

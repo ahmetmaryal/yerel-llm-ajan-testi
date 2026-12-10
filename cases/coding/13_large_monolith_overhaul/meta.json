@@ -1,0 +1,15 @@
+{
+  "id": "13_large_monolith_overhaul",
+  "category": "large_scale_refactoring",
+  "timeout_s": 2400,
+  "expected_context_tier": "64k",
+  "required_tools": [
+    "read",
+    "write",
+    "edit",
+    "bash"
+  ],
+  "max_score": 100,
+  "suite": "coding",
+  "weight": 3.0
+}

@@ -1,0 +1,14 @@
+{
+  "id": "01_detail_code",
+  "category": "detail_coding",
+  "timeout_s": 600,
+  "expected_context_tier": "8k",
+  "required_tools": [
+    "read",
+    "edit",
+    "bash"
+  ],
+  "max_score": 100,
+  "suite": "coding",
+  "weight": 1.5
+}

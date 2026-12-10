@@ -1,0 +1,332 @@
+--- a/repro.py
++++ b/repro.py
+@@ -0,0 +1,91 @@
++import asyncio
++
++class AsyncBatchDispatcher:
++    def __init__(self, worker_fn):
++        self.worker_fn = worker_fn
++        self._inflight_futures = {}  # key -> Future (to return result to callers)
++        self._running_tasks = set()   # Set of actual worker tasks
++        self._closed = False
++        self._lock = None
++
++    async def _get_lock(self):
++        if self._lock is None:
++            self._lock = asyncio.Lock()
++        return self._lock
++
++    async def submit(self, key, payload):
++        if self._closed:
++            raise RuntimeError("Dispatcher is closed")
++
++        lock = await self._get_lock()
++        async with lock:
++            if key in self._inflight_futures:
++                future = self._inflight_futures[key]
++            else:
++                loop = asyncio.get_running_loop()
++                future = loop.create_future()
++                self._inflight_futures[key] = future
++                task = asyncio.create_task(self._run_worker(key, payload, future))
++                self._running_tasks.add(task)
++                task.add_done_callback(lambda t: self._running_tasks.discard(t))
++
++        return await future
++
++    async def _run_worker(self, key, payload, future):
++        try:
++            result = await self.worker_fn(key, payload)
++            if not future.done():
++                future.set_result(result)
++        except Exception as e:
++            if not future.done():
++                future.set_exception(e)
++        finally:
++            async with (await self._get_lock()):
++                self._inflight_futures.pop(key, None)
++
++    async def shutdown(self):
++        self._closed = True
++        tasks = list(self._running_tasks)
++        for task in tasks:
++            task.cancel()
++        if tasks:
++            await asyncio.gather(*tasks, return_exceptions=True)
++
++async def test_reproduce():
++    calls = 0
++    async def slow_worker(key, payload):
++        nonlocal calls
++        calls += 1
++        print(f"Worker started for {key}")
++        await asyncio.sleep(0.2)
++        print(f"Worker finished for {key}")
++        return f"{key}:{payload}"
++
++    disp = AsyncBatchDispatcher(slow_worker)
++    t1 = asyncio.create_task(disp.submit("k1", "v1"))
++    await asyncio.sleep(0.05)
++    t2 = asyncio.create_task(disp.submit("k1", "v1"))
++    await asyncio.sleep(0.05)
++    
++    print("Cancelling t1...")
++    t1.cancel()
++    try:
++        await t1
++    except asyncio.CancelledError:
++        print("t1 caught CancelledError")
++
++    print("Awaiting t2...")
++    try:
++        res = await t2
++        print(f"t2 result: {res}")
++        assert res == "k1:v1"
++    except Exception as e:
++        print(f"t2 failed with {type(e).__name__}: {e}")
++        raise
++
++    assert calls == 1
++    await disp.shutdown()
++    print("All tests passed!")
++
++if __name__ == "__main__":
++    asyncio.run(test_reproduce())
+
+--- a/repro_v2.py
++++ b/repro_v2.py
+@@ -0,0 +1,59 @@
++import asyncio
++
++async def slow_worker(key, payload):
++    print(f"Worker started for {key}")
++    await asyncio.sleep(0.5)
++    print(f"Worker finished for {key}")
++    return f"{key}:{payload}"
++
++async def main():
++    # Test 1: Directly awaiting without creating tasks first (to see if it's about the wrapper task)
++    # Actually, this won't allow t1.cancel() easily. 
++    pass
++
++async def test_repro_simple():
++    calls = 0
++    async def worker(key, payload):
++        nonlocal calls
++        calls += 1
++        print("Worker started")
++        await asyncio.sleep(0.5)
++        print("Worker finished")
++        return "ok"
++
++    # Minimal version of dispatcher
++    inflight = {}
++    async def submit_simple(key, payload):
++        if key in inflight:
++            f = inflight[key]
++        else:
++            f = asyncio.get_running_loop().create_future()
++            inflight[key] = f
++            # We'll run the worker as a task and resolve the future
++            async def runner():
++                try:
++                    res = await worker(key, payload)
++                    if not f.done(): f.set_result(res)
++                except Exception as e:
++                    if not f.done(): f.set_exception(e)
++                finally:
++                    inflight.pop(key, None)
++            asyncio.create_task(runner())
++        return await f
++
++    t1 = asyncio.create_task(submit_simple("k", "v"))
++    await asyncio.sleep(0.1)
++    t2 = asyncio.create_task(submit_simple("k", "v"))
++    await asyncio.sleep(0.1)
++    print("Cancelling t1")
++    t1.cancel()
++    try:
++        await t1
++    except asyncio.CancelledError:
++        print("t1 caught CancelledError")
++    
++    print("Awaiting t2")
++    res = await t2
++    print(f"t2 result: {res}")
++
++asyncio.run(test_repro_simple())
+
+--- a/repro_v3.py
++++ b/repro_v3.py
+@@ -0,0 +1,96 @@
++import asyncio
++
++class AsyncBatchDispatcher:
++    def __init__(self, worker_fn):
++        self.worker_fn = worker_fn
++        self._inflight = {}  # key -> list of futures
++        self._running_tasks = set()
++        self._closed = False
++        self._lock = None
++
++    async def _get_lock(self):
++        if self._lock is None:
++            self._lock = asyncio.Lock()
++        return self._lock
++
++    async def submit(self, key, payload):
++        if self._closed:
++            raise RuntimeError("Dispatcher is closed")
++
++        lock = await self._get_lock()
++        async with lock:
++            if key in self._inflight:
++                future = asyncio.get_running_loop().create_future()
++                self._inflight[key].append(future)
++            else:
++                future = asyncio.get_running_loop().create_future()
++                self._inflight[key] = [future]
++                task = asyncio.create_task(self._run_worker(key, payload))
++                self._running_tasks.add(task)
++                task.add_done_callback(lambda t: self._running_tasks.discard(t))
++
++        return await future
++
++    async def _run_worker(self, key, payload):
++        try:
++            result = await self.worker_fn(key, payload)
++            lock = await self._get_lock()
++            async with lock:
++                futures = self._inflight.pop(key, [])
++                for f in futures:
++                    if not f.done():
++                        f.set_result(result)
++        except Exception as e:
++            lock = await self._get_lock()
++            async with lock:
++                futures = self._inflight.pop(key, [])
++                for f in futures:
++                    if not f.done():
++                        f.set_exception(e)
++
++    async def shutdown(self):
++        self._closed = True
++        tasks = list(self._running_tasks)
++        for task in tasks:
++            task.cancel()
++        if tasks:
++            await asyncio.gather(*tasks, return_exceptions=True)
++
++async def test_reproduce():
++    calls = 0
++    async def slow_worker(key, payload):
++        nonlocal calls
++        calls += 1
++        print(f"Worker started for {key}")
++        await asyncio.sleep(0.2)
++        print(f"Worker finished for {key}")
++        return f"{key}:{payload}"
++
++    disp = AsyncBatchDispatcher(slow_worker)
++    t1 = asyncio.create_task(disp.submit("k1", "v1"))
++    await asyncio.sleep(0.05)
++    t2 = asyncio.create_task(disp.submit("k1", "v1"))
++    await asyncio.sleep(0.05)
++    
++    print("Cancelling t1...")
++    t1.cancel()
++    try:
++        await t1
++    except asyncio.CancelledError:
++        print("t1 caught CancelledError")
++
++    print("Awaiting t2...")
++    try:
++        res = await t2
++        print(f"t2 result: {res}")
++        assert res == "k1:v1"
++    except Exception as e:
++        print(f"t2 failed with {type(e).__name__}: {e}")
++        raise
++
++    assert calls == 1
++    await disp.shutdown()
++    print("All tests passed!")
++
++if __name__ == "__main__":
++    asyncio.run(test_reproduce())
+
+--- a/scheduler/pool.py
++++ b/scheduler/pool.py
+@@ -3,19 +3,62 @@
+ class AsyncBatchDispatcher:
+     def __init__(self, worker_fn):
+         self.worker_fn = worker_fn
+-        self._inflight = {}
++        self._inflight = {}  # key -> list of futures (for multiple callers)
++        self._running_tasks = set()  # active worker tasks
+         self._closed = False
++        self._lock = None
++
++    async def _get_lock(self):
++        if self._lock is None:
++            self._lock = asyncio.Lock()
++        return self._lock
+ 
+     async def submit(self, key, payload):
+-        if key in self._inflight:
+-            return await self._inflight[key]
+-        task = asyncio.create_task(self.worker_fn(key, payload))
+-        self._inflight[key] = task
++        if self._closed:
++            raise RuntimeError("Dispatcher is closed")
++
++        lock = await self._get_lock()
++        async with lock:
++            if key in self._inflight:
++                # Someone else started a worker for this key.
++                # We add ourselves to the list of waiters.
++                future = asyncio.get_running_loop().create_future()
++                self._inflight[key].append(future)
++            else:
++                # No active worker for this key, start one.
++                future = asyncio.get_running_loop().create_future()
++                self._inflight[key] = [future]
++                task = asyncio.create_task(self._run_worker(key, payload))
++                self._running_tasks.add(task)
++                task.add_done_callback(lambda t: self._running_tasks.discard(t))
++
++        return await future
++
++    async def _run_worker(self, key, payload):
+         try:
+-            res = await task
+-            return res
+-        finally:
+-            self._inflight.pop(key, None)
++            result = await self.worker_fn(key, payload)
++            lock = await self._get_lock()
++            async with lock:
++                futures = self._inflight.pop(key, [])
++                for f in futures:
++                    if not f.done():
++                        f.set_result(result)
++        except Exception as e:
++            lock = await self._get_lock()
++            async with lock:
++                futures = self._inflight.pop(key, [])
++                for f in futures:
++                    if not f.done():
++                        f.set_exception(e)
+ 
+     async def shutdown(self):
++        # Prevent new submissions
+         self._closed = True
++        
++        # Cancel all currently running worker tasks
++        if self._running_tasks:
++            tasks = list(self._running_tasks)
++            for task in tasks:
++                task.cancel()
++            # Wait for them to clean up (stop the loop from complaining about unretrieved exceptions/cancellations)
++            await asyncio.gather(*tasks, return_exceptions=True)

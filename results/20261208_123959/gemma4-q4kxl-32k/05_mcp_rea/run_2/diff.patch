@@ -1,0 +1,13 @@
+--- a/gdb_script
++++ b/gdb_script
+@@ -0,0 +1,5 @@
++break *0x124b
++run REA-DBCDC89FA
++print $rsi
++print $rdx
++quit
+
+--- a/re_solution.json
++++ b/re_solution.json
+@@ -0,0 +1 @@
++{"magic_integer": "0xdbdc89fa", "token": "REA-DBDC89FA"}

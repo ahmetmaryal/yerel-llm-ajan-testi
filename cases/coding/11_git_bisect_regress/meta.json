@@ -1,0 +1,15 @@
+{
+  "id": "11_git_bisect_regress",
+  "category": "git_forensics_debugging",
+  "timeout_s": 480,
+  "expected_context_tier": "32k",
+  "required_tools": [
+    "read",
+    "edit",
+    "bash",
+    "grep"
+  ],
+  "max_score": 100,
+  "suite": "coding",
+  "weight": 2.0
+}

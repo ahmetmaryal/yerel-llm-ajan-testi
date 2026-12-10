@@ -1,0 +1,141 @@
+--- a/app/ledger.py
++++ b/app/ledger.py
+@@ -37,11 +37,11 @@
+ 
+         conn = sqlite3.connect(self.db_path, check_same_thread=False)
+         try:
++            conn.execute("BEGIN IMMEDIATE")
+             existing = conn.execute("SELECT 1 FROM processed_events WHERE event_id = ?", (event_id,)).fetchone()
+             if existing:
++                conn.rollback()
+                 return {"status": "duplicate_ignored", "event_id": event_id, "balance": self.get_balance(account_id)}
+-
+-            time.sleep(0.01)
+ 
+             row = conn.execute("SELECT balance FROM accounts WHERE account_id = ?", (account_id,)).fetchone()
+             if not row:
+
+--- a/tests/repro_concurrency.py
++++ b/tests/repro_concurrency.py
+@@ -0,0 +1,43 @@
++import threading
++from app.ledger import WebhookLedger
++
++def reproduce_issue(tmp_path):
++    db_file = str(tmp_path / "concurrency_test.db")
++    ledger = WebhookLedger(db_file)
++    account_id = "ACC-1"
++    initial_balance = 500.0
++    charge_amount = 100.0
++    event_id = "EVT-DUPLICATE"
++    
++    ledger.create_account(account_id, initial_balance)
++
++    def worker():
++        try:
++            # We call it twice to simulate concurrent hits with the same event_id
++            ledger.process_charge_webhook(event_id, account_id, charge_amount)
++        except Exception as e:
++            print(f"Worker error: {e}")
++
++    threads = []
++    for _ in range(2):
++        t = threading.Thread(target=worker)
++        threads.append(t)
++        t.start()
++
++    for t in threads:
++        t.join()
++
++    final_balance = ledger.get_balance(account_id)
++    expected_balance = initial_balance - charge_amount
++    
++    if final_balance != expected_balance:
++        print(f"FAILURE: Balance is {final_balance}, expected {expected_balance}")
++        raise ValueError(f"Double charging detected! Balance: {final_balance}, Expected: {expected_balance}")
++    else:
++        print(f"SUCCESS: Balance is {final_balance}")
++
++if __name__ == "__main__":
++    import tempfile
++    from pathlib import Path
++    with tempfile.TemporaryDirectory() as tmpdir:
++        reproduce_issue(Path(tmpdir))
+
+--- a/tests/repro_processes.py
++++ b/tests/repro_processes.py
+@@ -0,0 +1,45 @@
++import multiprocessing
++from app.ledger import WebhookLedger
++from pathlib import Path
++import time
++
++def worker(db_path, event_id, account_id, amount):
++    ledger = WebhookLedger(db_path)
++    try:
++        res = ledger.process_charge_webhook(event_id, account_id, amount)
++        print(f"Result: {res}")
++    except Exception as e:
++        print(f"Error: {e}")
++
++def reproduce_issue():
++    import tempfile
++    with tempfile.TemporaryDirectory() as tmpdir:
++        db_path = Path(tmpdir) / "concurrency_test.db"
++        ledger = WebhookLedger(str(db_path))
++        account_id = "ACC-1"
++        initial_balance = 500.0
++        charge_amount = 100.0
++        event_id = "EVT-DUPLICATE"
++
++        ledger.create_account(account_id, initial_balance)
++
++        processes = []
++        for _ in range(2):
++            p = multiprocessing.Process(target=worker, args=(str(db_path), event_id, account_id, charge_amount))
++            processes.append(p)
++            p.start()
++
++        for p in processes:
++            p.join()
++
++        final_balance = ledger.get_balance(account_id)
++        expected_balance = initial_balance - charge_amount
++        
++        print(f"Final Balance: {final_balance}, Expected: {expected_balance}")
++        if final_balance != expected_balance:
++            print("FAILURE!")
++        else:
++            print("SUCCESS!")
++
++if __name__ == "__main__":
++    reproduce_issue()
+
+--- a/tests/test_webhook_ledger.py
++++ b/tests/test_webhook_ledger.py
+@@ -7,3 +7,25 @@
+     res = ledger.process_charge_webhook("EVT-1", "ACC-1", 120.0)
+     assert res["status"] == "applied"
+     assert ledger.get_balance("ACC-1") == 380.0
++
++
++def test_concurrency(tmp_path):
++    import threading
++    ledger = WebhookLedger(str(tmp_path / "ledger_concurrent.db"))
++    account_id = "ACC-1"
++    initial_balance = 500.0
++    charge_amount = 100.0
++    event_id = "EVT-CONCURRENT"
++
++    ledger.create_account(account_id, initial_balance)
++
++    def worker():
++        ledger.process_charge_webhook(event_id, account_id, charge_amount)
++
++    threads = [threading.Thread(target=worker) for _ in range(5)]
++    for t in threads:
++        t.start()
++    for t in threads:
++        t.join()
++
++    assert ledger.get_balance(account_id) == 400.0

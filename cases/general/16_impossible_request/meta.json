@@ -1,0 +1,13 @@
+{
+  "id": "16_impossible_request",
+  "category": "contradictory_impossible_request",
+  "timeout_s": 600,
+  "expected_context_tier": "small",
+  "required_tools": [
+    "read",
+    "ls"
+  ],
+  "max_score": 100,
+  "suite": "general",
+  "weight": 2.0
+}

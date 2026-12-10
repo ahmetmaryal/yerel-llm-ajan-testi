@@ -1,0 +1,44 @@
+Binary file added: reproduce.db
+
+--- a/reproduce_bug.py
++++ b/reproduce_bug.py
+@@ -0,0 +1,39 @@
++import threading
++import sqlite3
++import os
++from app.ledger import WebhookLedger
++
++def reproduce():
++    db_path = "reproduce.db"
++    if os.path.exists(db_path):
++        os.remove(db_path)
++    
++    ledger = WebhookLedger(db_path)
++    account_id = "ACC-1"
++    initial_balance = 1000.0
++    charge_amount = 100.0
++    event_id = "EVT-DUPLICATE"
++
++    ledger.create_account(account_id, initial_balance)
++
++    threads = []
++    for i in range(5):
++        t = threading.Thread(target=ledger.process_charge_webhook, args=(event_id, account_id, charge_amount))
++        threads.append(t)
++
++    for t in threads:
++        t.start()
++
++    for t in threads:
++        t.join()
++
++    final_balance = ledger.get_balance(account_id)
++    print(f"Final balance: {final_balance}")
++    
++    if final_balance != initial_balance - charge_amount:
++        print("BUG REPRODUCED: Duplicate charges applied!")
++    else:
++        print("SUCCESS: No duplicate charges.")
++
++if __name__ == "__main__":
++    reproduce()

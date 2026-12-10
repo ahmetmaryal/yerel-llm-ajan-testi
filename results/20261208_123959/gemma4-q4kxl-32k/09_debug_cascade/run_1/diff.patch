@@ -1,0 +1,19 @@
+--- a/src/pipeline/aggregator.py
++++ b/src/pipeline/aggregator.py
+@@ -1,4 +1,6 @@
+-def accumulate_scores(values: list[float], acc: list[float] = []) -> list[float]:
++def accumulate_scores(values: list[float], acc: list[float] | None = None) -> list[float]:
++    if acc is None:
++        acc = []
+     for v in values:
+         acc.append(v)
+     return acc
+
+--- a/src/pipeline/config.py
++++ b/src/pipeline/config.py
+@@ -1,3 +1,3 @@
+-BATCH_SIZE = "2"
+-SCALE_FACTOR = 0
++BATCH_SIZE = 2
++SCALE_FACTOR = 10
+ DEFAULT_OFFSET = 10

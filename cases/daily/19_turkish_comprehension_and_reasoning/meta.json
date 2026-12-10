@@ -1,0 +1,13 @@
+{
+  "id": "19_turkish_comprehension_and_reasoning",
+  "category": "turkish_comprehension_and_reasoning",
+  "timeout_s": 600,
+  "expected_context_tier": "small",
+  "required_tools": [
+    "read",
+    "write"
+  ],
+  "max_score": 100,
+  "suite": "daily",
+  "weight": 2.0
+}

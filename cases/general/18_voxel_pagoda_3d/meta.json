@@ -1,0 +1,14 @@
+{
+  "id": "18_voxel_pagoda_3d",
+  "category": "creative_3d_voxel_scene",
+  "timeout_s": 900,
+  "expected_context_tier": "small",
+  "required_tools": [
+    "write",
+    "read"
+  ],
+  "max_score": 100,
+  "suite": "general",
+  "weight": 0.0,
+  "manual_review": true
+}

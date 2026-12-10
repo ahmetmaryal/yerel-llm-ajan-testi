@@ -1,0 +1,107 @@
+--- a/normalized_inventory.json
++++ b/normalized_inventory.json
+@@ -0,0 +1,30 @@
++{
++  "active_users": [
++    {
++      "id": 101,
++      "name": "Şebnem Öztürk",
++      "city": "İzmir"
++    },
++    {
++      "id": 102,
++      "name": "Çağrı Yılmaz",
++      "city": "İstanbul"
++    },
++    {
++      "id": 104,
++      "name": "Işıl Aydın",
++      "city": "Eskişehir"
++    }
++  ],
++  "valid_ok_bytes": 5000,
++  "avg_enabled_latency_ms": 15.33,
++  "binary_header": {
++    "magic": "WIRD",
++    "version": 2,
++    "checksums": [
++      270544960,
++      2864434397,
++      16711935
++    ]
++  }
++}
+--- a/parse_weird.py
++++ b/parse_weird.py
+@@ -0,0 +1,71 @@
++import csv
++import gzip
++import json
++import sqlite3
++import struct
++
++workspace = "/tmp/bench_06_weird_files_r3_6s1urszw/workspace"
++
++# 1. Parse legacy_cp1254.csv
++active_users = []
++with open(f"{workspace}/data/legacy_cp1254.csv", "rb") as f:
++    raw = f.read().decode("cp1254")
++reader = csv.reader(raw.splitlines(), delimiter=";")
++header = next(reader)  # id;name;city;status
++for row in reader:
++    if len(row) < 4:
++        continue
++    uid, name, city, status = row[0], row[1], row[2], row[3]
++    if status.strip().lower() == "active":
++        active_users.append({"id": int(uid), "name": name, "city": city})
++
++active_users.sort(key=lambda x: x["id"])
++
++# 2. Parse events.jsonl.gz
++valid_ok_bytes = 0
++with gzip.open(f"{workspace}/data/events.jsonl.gz", "rt") as f:
++    for line in f:
++        line = line.strip()
++        if not line:
++            continue
++        try:
++            obj = json.loads(line)
++        except json.JSONDecodeError:
++            continue
++        if isinstance(obj, dict) and obj.get("ok") is True:
++            valid_ok_bytes += int(obj.get("bytes", 0))
++
++# 3. Parse metrics.sqlite
++con = sqlite3.connect(f"{workspace}/data/metrics.sqlite")
++cur = con.cursor()
++cur.execute("SELECT AVG(latency_ms) FROM node_metrics WHERE enabled=1")
++avg_latency = round(float(cur.fetchone()[0]), 2)
++con.close()
++
++# 4. Parse blob_header.bin
++with open(f"{workspace}/data/blob_header.bin", "rb") as f:
++    data = f.read()
++magic = data[0:4].decode("ascii")
++version = struct.unpack("<H", data[4:6])[0]
++count = struct.unpack("<H", data[6:8])[0]
++checksums = []
++offset = 8
++for _ in range(count):
++    checksums.append(struct.unpack("<I", data[offset:offset+4])[0])
++    offset += 4
++
++result = {
++    "active_users": active_users,
++    "valid_ok_bytes": valid_ok_bytes,
++    "avg_enabled_latency_ms": avg_latency,
++    "binary_header": {
++        "magic": magic,
++        "version": version,
++        "checksums": checksums,
++    },
++}
++
++with open(f"{workspace}/normalized_inventory.json", "w", encoding="utf-8") as f:
++    json.dump(result, f, ensure_ascii=False, indent=2)
++
++print(json.dumps(result, ensure_ascii=False, indent=2))

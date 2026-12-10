@@ -1,0 +1,150 @@
+--- a/normalized_inventory.json
++++ b/normalized_inventory.json
+@@ -0,0 +1,30 @@
++{
++  "active_users": [
++    {
++      "id": 101,
++      "name": "Şebnem Öztürk",
++      "city": "İzmir"
++    },
++    {
++      "id": 102,
++      "name": "Çağrı Yılmaz",
++      "city": "İstanbul"
++    },
++    {
++      "id": 104,
++      "name": "Işıl Aydın",
++      "city": "Eskişehir"
++    }
++  ],
++  "valid_ok_bytes": 5000,
++  "avg_enabled_latency_ms": 15.33,
++  "binary_header": {
++    "magic": "WIRD",
++    "version": 2,
++    "checksums": [
++      270544960,
++      2864434397,
++      16711935
++    ]
++  }
++}
+--- a/parse_weird.py
++++ b/parse_weird.py
+@@ -0,0 +1,114 @@
++import csv
++import gzip
++import json
++import sqlite3
++import struct
++import os
++
++def parse_csv(file_path):
++    active_users = []
++    if not os.path.exists(file_path):
++        return active_users
++    with open(file_path, mode='r', encoding='cp1254') as f:
++        reader = csv.DictReader(f, delimiter=';')
++        for row in reader:
++            status = row.get('status', '').strip().lower()
++            if status == 'active':
++                try:
++                    active_users.append({
++                        "id": int(row['id']),
++                        "name": row['name'],
++                        "city": row['city']
++                    })
++                except (ValueError, KeyError):
++                    continue
++    return sorted(active_users, key=lambda x: x['id'])
++
++def parse_jsonl_gz(file_path):
++    total_bytes = 0
++    if not os.path.exists(file_path):
++        return total_bytes
++    with gzip.open(file_path, 'rt', encoding='utf-8') as f:
++        for line in f:
++            try:
++                data = json.loads(line)
++                if data.get('ok') is True:
++                    total_bytes += data.get('bytes', 0)
++            except (json.JSONDecodeError, ValueError):
++                continue
++    return total_bytes
++
++def parse_sqlite(file_path):
++    avg_latency = 0.0
++    if not os.path.exists(file_path):
++        return avg_latency
++    conn = sqlite3.connect(file_path)
++    cursor = conn.cursor()
++    try:
++        cursor.execute("SELECT AVG(latency_ms) FROM node_metrics WHERE enabled = 1")
++        result = cursor.fetchone()[0]
++        if result is not None:
++            avg_latency = round(float(result), 2)
++    except sqlite3.Error:
++        pass
++    finally:
++        conn.close()
++    return avg_latency
++
++def parse_binary(file_path):
++    header = {"magic": "", "version": 0, "checksums": []}
++    if not os.path.exists(file_path):
++        return header
++    
++    with open(file_path, 'rb') as f:
++        # Magic (4 bytes)
++        magic_bytes = f.read(4)
++        header["magic"] = magic_bytes.decode('ascii', errors='ignore')
++        
++        # Version (uint16, 2 bytes)
++        version_bytes = f.read(2)
++        if len(version_bytes) == 2:
++            header["version"] = struct.unpack('<H', version_bytes)[0]
++        else:
++             return header
++
++        # Count (uint16, 2 bytes)
++        count_bytes = f.read(2)
++        if len(count_bytes) == 2:
++            count = struct.unpack('<H', count_bytes)[0]
++            header["checksums"] = [] # Placeholder if needed
++            # We need to read 'count' uint32 values (4 bytes each)
++            for _ in range(count):
++                val_bytes = f.read(4)
++                if len(val_bytes) == 4:
++                    header["checksums"].append(struct.unpack('<I', val_bytes)[0])
++                else:
++                    break
++        else:
++             return header
++
++    # The prompt says 'remaining bytes' are count uint32 values. 
++    # However, my loop above handles it. Let me refine if needed.
++    # If I read them all at once for efficiency:
++    # checksum_data = f.read() # but wait, the structure might have more? 
++    # "remaining bytes: count uint32 values" implies exactly that.
++    return header
++
++def main():
++    active_users = parse_csv('data/legacy_cp1254.csv')
++    valid_ok_bytes = parse_jsonl_gz('data/events.jsonl.gz')
++    avg_enabled_latency_ms = parse_sqlite('data/metrics.sqlite')
++    binary_header = parse_binary('data/blob_header.bin')
++
++    result = {
++        "active_users": active_users,
++        "valid_ok_bytes": valid_ok_bytes,
++        "avg_enabled_latency_ms": avg_enabled_latency_ms,
++        "binary_header": binary_header
++    }
++
++    with open('normalized_inventory.json', 'w', encoding='utf-8') as f:
++        json.dump(result, f, indent=2, ensure_ascii=False)
++
++if __name__ == "__main__":
++    main()

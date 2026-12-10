@@ -1,0 +1,4 @@
+In `pydantic_ai_slim/pydantic_ai/durable_exec/_toolset.py`, a `TypeError` occurs when a durable tool enqueues events or emits side effects and returns a `ToolReturn` whose `content` contains non-`UserContent` items (wrapped via `_ToolReturnWithRawContent`), because `_ToolReturnWithRawContent` does not inherit from `_CarriesSideEffects` and therefore lacks the `side_effects` field required by `dataclasses.replace(...)`.
+
+Inspect `pydantic_ai_slim/pydantic_ai/durable_exec/_toolset.py` and the tests under `tests/durable_exec/`, fix the root cause cleanly without breaking serialization/deserialization discriminators, and verify your fix using:
+`{venv_python} -m pytest -q -o asyncio_default_fixture_loop_scope=function -W ignore::pytest.PytestDeprecationWarning -k "not test_mcp" tests/durable_exec/test_durable_unit_side_effects.py tests/durable_exec/test_dbos.py tests/durable_exec/test_durable_exec_compat.py`

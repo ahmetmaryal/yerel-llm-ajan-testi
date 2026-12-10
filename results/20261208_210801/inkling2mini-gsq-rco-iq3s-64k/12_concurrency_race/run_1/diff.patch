@@ -1,0 +1,42 @@
+--- a/scheduler/pool.py
++++ b/scheduler/pool.py
+@@ -7,15 +7,30 @@
+         self._closed = False
+ 
+     async def submit(self, key, payload):
+-        if key in self._inflight:
+-            return await self._inflight[key]
+-        task = asyncio.create_task(self.worker_fn(key, payload))
+-        self._inflight[key] = task
+-        try:
+-            res = await task
+-            return res
+-        finally:
+-            self._inflight.pop(key, None)
++        if self._closed:
++            raise RuntimeError("dispatcher is shut down")
++        task = self._inflight.get(key)
++        if task is None:
++            task = asyncio.create_task(self.worker_fn(key, payload))
++            self._inflight[key] = task
++
++            def _done(t, key=key):
++                if self._inflight.get(key) is t:
++                    del self._inflight[key]
++                # Mark exception as retrieved to avoid "never retrieved" warnings;
++                # callers still receive the exception via shield/await.
++                if not t.cancelled() and t.exception() is not None:
++                    t.exception()
++
++            task.add_done_callback(_done)
++        # Shield so a caller cancellation does not cancel the shared worker.
++        return await asyncio.shield(task)
+ 
+     async def shutdown(self):
+         self._closed = True
++        tasks = list(self._inflight.values())
++        for t in tasks:
++            if not t.done():
++                t.cancel()
++        if tasks:
++            await asyncio.gather(*tasks, return_exceptions=True)

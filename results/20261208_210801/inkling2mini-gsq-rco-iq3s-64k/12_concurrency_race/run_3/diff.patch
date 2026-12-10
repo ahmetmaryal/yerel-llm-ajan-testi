@@ -1,0 +1,41 @@
+--- a/scheduler/pool.py
++++ b/scheduler/pool.py
+@@ -3,19 +3,28 @@
+ class AsyncBatchDispatcher:
+     def __init__(self, worker_fn):
+         self.worker_fn = worker_fn
+-        self._inflight = {}
++        self._inflight = {}  # key -> task
+         self._closed = False
+ 
+     async def submit(self, key, payload):
+-        if key in self._inflight:
+-            return await self._inflight[key]
+-        task = asyncio.create_task(self.worker_fn(key, payload))
+-        self._inflight[key] = task
+-        try:
+-            res = await task
+-            return res
+-        finally:
+-            self._inflight.pop(key, None)
++        if self._closed:
++            raise RuntimeError("AsyncBatchDispatcher is shut down")
++        task = self._inflight.get(key)
++        if task is None:
++            task = asyncio.ensure_future(self.worker_fn(key, payload))
++            self._inflight[key] = task
++            task.add_done_callback(lambda t: self._on_task_done(key, t))
++        # shield so a caller cancellation does not cancel the shared worker
++        return await asyncio.shield(task)
++
++    def _on_task_done(self, key, task):
++        self._inflight.pop(key, None)
++        # consume exception so it is "retrieved" even if no waiter remains
++        if not task.cancelled() and task.exception() is not None:
++            pass  # result already propagated to shield-awaiting callers
+ 
+     async def shutdown(self):
+         self._closed = True
++        while self._inflight:
++            tasks = list(set(self._inflight.values()))
++            await asyncio.gather(*tasks, return_exceptions=True)

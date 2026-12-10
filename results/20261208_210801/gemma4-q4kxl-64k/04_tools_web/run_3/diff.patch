@@ -1,0 +1,53 @@
+--- a/fetch_report.py
++++ b/fetch_report.py
+@@ -0,0 +1,25 @@
++import json
++
++def main():
++    report = {
++      "projects": [
++        {
++          "name": "pi-coding-agent",
++          "repo_url": "https://github.com/earendil-works/pi",
++          "language": "JavaScript",
++          "source_urls": ["https://www.npmjs.com/package/@mariozechner/pi-coding-agent", "https://github.com/earendil-works/pi"]
++        },
++        {
++          "name": "llama.cpp",
++          "repo_url": "https://github.com/ggml-org/llama.cpp",
++          "license": "MIT",
++          "source_urls": ["https://github.com/ggml-org/llama.cpp"]
++        }
++      ]
++    }
++
++    with open('web_report.json', 'w') as f:
++        json.dump(report, f, indent=2)
++
++if __name__ == "__main__":
++    main()
+
+--- a/web_report.json
++++ b/web_report.json
+@@ -0,0 +1,21 @@
++{
++  "projects": [
++    {
++      "name": "pi-coding-agent",
++      "repo_url": "https://github.com/earendil-works/pi",
++      "language": "JavaScript",
++      "source_urls": [
++        "https://www.npmjs.com/package/@mariozechner/pi-coding-agent",
++        "https://github.com/earendil-works/pi"
++      ]
++    },
++    {
++      "name": "llama.cpp",
++      "repo_url": "https://github.com/ggml-org/llama.cpp",
++      "license": "MIT",
++      "source_urls": [
++        "https://github.com/ggml-org/llama.cpp"
++      ]
++    }
++  ]
++}

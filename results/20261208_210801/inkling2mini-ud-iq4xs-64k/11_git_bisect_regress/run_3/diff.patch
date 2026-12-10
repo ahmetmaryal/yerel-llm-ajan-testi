@@ -1,0 +1,36 @@
+--- a/billing/engine.py
++++ b/billing/engine.py
+@@ -10,20 +10,19 @@
+     return val.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+ 
+ def calculate_invoice(items, coupon_pct=0, max_discount_usd=None, loyalty_points=0, currency="USD", tax_rate=0):
++    subtotal_usd = sum(Decimal(str(it["price"])) * int(it["qty"]) for it in items)
++    discount_usd = _q(subtotal_usd * Decimal(str(coupon_pct)) / Decimal("100"))
++    if max_discount_usd is not None:
++        discount_usd = min(discount_usd, Decimal(str(max_discount_usd)))
++    after_coupon = max(Decimal("0.00"), subtotal_usd - discount_usd)
++    loyalty_usd = min(after_coupon, Decimal(str(loyalty_points)) * Decimal("0.05"))
++    taxable_usd = after_coupon - loyalty_usd
++    tax_usd = _q(taxable_usd * Decimal(str(tax_rate)) / Decimal("100"))
++    total_usd = taxable_usd + tax_usd
+     rate = CURRENCY_RATES[currency]
+-    subtotal_local = sum(Decimal(str(it["price"])) * int(it["qty"]) for it in items) * rate
+-    raw_coupon = subtotal_local * Decimal(str(coupon_pct)) / Decimal("100")
+-    loyalty_local = Decimal(str(loyalty_points)) * Decimal("0.05") * rate
+-    combined_discount = _q(raw_coupon + loyalty_local)
+-    if max_discount_usd is not None:
+-        # BUG: max_discount_usd hem loyalty puanini da eziyor hem de rate ile carpilmadan karsilastiriliyor
+-        combined_discount = min(combined_discount, Decimal(str(max_discount_usd)))
+-    combined_discount = min(combined_discount, subtotal_local)
+-    taxable_local = subtotal_local - combined_discount
+-    tax_local = _q(taxable_local * Decimal(str(tax_rate)) / Decimal("100"))
+     return {
+-        "subtotal": float(_q(subtotal_local)),
+-        "discount": float(_q(combined_discount)),
+-        "tax": float(_q(tax_local)),
+-        "total": float(_q(taxable_local + tax_local)),
++        "subtotal": float(_q(subtotal_usd * rate)),
++        "discount": float(_q((discount_usd + loyalty_usd) * rate)),
++        "tax": float(_q(tax_usd * rate)),
++        "total": float(_q(total_usd * rate)),
+     }

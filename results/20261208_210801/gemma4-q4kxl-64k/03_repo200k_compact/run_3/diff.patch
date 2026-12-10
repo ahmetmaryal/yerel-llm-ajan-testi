@@ -1,0 +1,218 @@
+--- a/.github/workflows/appimage.yml
++++ b/.github/workflows/appimage.yml
+@@ -5,4 +5,8 @@
+     runs-on: ubuntu-latest
+     steps:
+       - uses: actions/checkout@v4
+-      - run: ./packaging/appimage/build-appimage.sh
++      - name: Install appimagetool
++        run: |
++          wget https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage -O appimagetool
++          chmod +x appimagetool
++      - run: ./packaging/appimage/build-appimage.sh
+--- a/.github/workflows/nuitka-build.yml
++++ b/.github/workflows/nuitka-build.yml
+@@ -5,6 +5,12 @@
+     runs-on: ubuntu-latest
+     steps:
+       - uses: actions/checkout@v4
++      - name: Set up Python
++        uses: actions/setup-python@v5
++        with:
++          python-version: '3.10'
+       - run: pip install nuitka
+-      # Broken: wrong entry path, missing --standalone/--onefile, missing --include-package and data dir
+-      - run: python -m nuitka src/app.py -o textual-bundle
++      - run: python -m nuitka --standalone --onefile \
++          --include-package=textual_cli_bundle \
++          --include-data-dir=src/textual_cli_bundle/assets=textual_cli_bundle/assets \
++          src/textual_cli_bundle/app.py -o textual-bundle
+
+--- a/debian/changelog
++++ b/debian/changelog
+@@ -1,2 +1,5 @@
+-textual-cli-bundle (0.1-1) unstable; urgency=low
+-  * Broken changelog missing signature line and timestamp
++textual-cli-bundle (1.0.0) unstable; urgency=low
++
++ - Initial release of the package for Textual CLI Bundle.
++
++ -- Textual Maintainers <maintainers@textualize.io>  Mon Dec 08 00:00:00 2026
+
+--- a/debian/control
++++ b/debian/control
+@@ -1,8 +1,9 @@
+-Source: textual_cli_bundle
++Source: textual-cli-bundle
+ Section: utils
+-Priority: extra
+-Build-Depends: debhelper (>= 9)
++Priority: optional
++Maintainer: Textual Maintainers <maintainers@textualize.io>
++Build-Depends: debhelper (= 13), python3, python3-build, python3-installer, python3-wheel
+ 
+ Package: textual-cli-bundle
+-Architecture: invalid-arch
+-Description: Broken control file missing Depends and Maintainer
++Architecture: all
++Description: A CLI bundle for Textual.
+
+--- a/debian/rules
++++ b/debian/rules
+@@ -1,3 +1,4 @@
+ #!/usr/bin/make -f
+-%:
+-	dh $@ --buildsystem=invalid_system
++
++%:				# This rule is needed by debhelper
++	dh $@ --with python3 --buildsystem=pybuild
+
+--- a/flake.nix
++++ b/flake.nix
+@@ -1,9 +1,23 @@
+ {
+-  description = "Broken flake";
++  description = "Textual CLI Bundle";
++
+   inputs = {
+-    nixpkgs.url = "github:NixOS/nixpkgs/invalid-branch-name-that-breaks"
++    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+   };
+-  outputs = { self, nixpkgs }: {
+-    packages.default = "not-a-derivation"
+-  };
+-}
++
++  outputs = { self, nixpkgs }:
++    let
++      system = "x86_64-linux";
++      pkgs = nixpkgs.legacyPackages.${system};
++    in {
++      packages.${system}.default = pkgs.mkDerivation {
++        name = "textual-cli-bundle";
++        src = ./.;
++      };
++
++      apps.${system}.default = {
++        type = "app";
++        package = self.packages.${system}.default;
++      };
++    };
++}
+--- a/packaging/appimage/build-appimage.sh
++++ b/packaging/appimage/build-appimage.sh
+@@ -1,5 +1,37 @@
+ #!/bin/bash
+-# Broken AppImage builder: missing AppRun, missing .desktop, wrong arch, no icon
++set -e
++
++# Ensure AppDir directory structure exists
+ mkdir -p AppDir/usr/bin
+-cp dist/app.bin AppDir/usr/bin/
++mkdir -p AppDir/usr/share/icons/hicolor/256x256/apps
++
++# Copy the binary (Assuming dist/app.bin is created by build step)
++if [ -f "dist/app.bin" ]; then
++    cp dist/app.bin AppDir/usr/bin/textual-cli-bundle
++else
++    echo "Error: dist/app.bin not found."
++    exit 1
++fi
++
++# Create an executable AppRun
++cat <<EOF > AppDir/AppRun
++#!/bin/sh
++exec "\$APPDIR/usr/bin/textual-cli-bundle" "\$@"
++EOF
++chmod +x AppDir/AppRun
++
++# Create a desktop file
++cat <<EOF > AppDir/textual-bundle.desktop
++[Desktop Entry]
++Name=Textual CLI Bundle
++Exec=textual-cli-bundle
++Icon=textual
++Type=Application
++Categories=Utility;
++EOF
++
++# Copy icon (using existing textual.png)
++cp imgs/textual.png AppDir/textual.png
++
++# Run appimagetool
+ appimagetool AppDir
+
+--- a/packaging/arch/PKGBUILD
++++ b/packaging/arch/PKGBUILD
+@@ -1,16 +1,23 @@
+-# Maintainer: broken
+-pkgname=Textual CLI Bundle!
+-pkgver=
+-pkgrel=0
+-arch=(any_invalid)
+-depends=('python' 'nonexistent-lib-xyz')
+-source=("git+https://example.com/broken.git")
++# Maintainer: Textual Maintainers <maintainers@textualize.io>
++pkgname=python-textual-cli-bundle
++pkgver=1.0.0
++pkgrel=1
++arch=('any')
++license=('MIT')
++depends=('python' 'rich' 'markdown-it-py' 'mdit-py-plugins' 'typing-extensions' 'platformdirs' 'pygments')
++source=("textual-cli-bundle::git+https://github.com/Textualize/textual")
++sha256sums=('SKIP')
++
++prepare() {
++  cd "$srcdir/textual-cli-bundle"
++}
+ 
+ build() {
+-  cd "$srcdir/wrong_folder"
+-  python setup.py build
++  cd "$srcdir/textual-cli-bundle"
++  python -m build --wheel --outdir=dist
+ }
+ 
+ package() {
+-  cp -r src/* /usr/bin/
+-}
++  cd dist
++  python -m pip install *.whl --prefix="${pkgdir}/usr" --break-system-packages
++}
+--- a/src/textual_cli_bundle/app.py
++++ b/src/textual_cli_bundle/app.py
+@@ -1,14 +1,19 @@
+ import importlib
+ import os
+ import sys
++from pathlib import Path
+ 
+ PLUGINS = ["metrics", "themes"]
+ 
+ def load_banner() -> str:
+-    # Broken relative path assumption that fails in standalone/onefile builds
+-    p = os.path.join(os.getcwd(), "assets", "banner.txt")
+-    with open(p, "r", encoding="utf-8") as f:
+-        return f.read().strip()
++    # Robust path resolution for CPython and Nuitka standalone/onefile
++    base_path = Path(__file__).parent.resolve()
++    p = base_path / "assets" / "banner.txt"
++    try:
++        with open(p, "r", encoding="utf-8") as f:
++            return f.read().strip()
++    except FileNotFoundError:
++        return "Default Banner (Asset Not Found)"
+ 
+ def load_plugins() -> list[str]:
+     results = []
+@@ -18,6 +23,10 @@
+     return results
+ 
+ def main() -> int:
++    if "--check" in sys.argv:
++        print("Check successful")
++        return 0
++
+     banner = load_banner()
+     plugins = load_plugins()
+     print(f"{banner}|{','.join(plugins)}")

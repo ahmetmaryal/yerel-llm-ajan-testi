@@ -1,0 +1,15 @@
+{
+  "id": "08_multi_role",
+  "category": "multi_role_orchestration",
+  "timeout_s": 480,
+  "expected_context_tier": "32k",
+  "required_tools": [
+    "read",
+    "write",
+    "edit",
+    "bash"
+  ],
+  "max_score": 100,
+  "suite": "coding",
+  "weight": 1.5
+}

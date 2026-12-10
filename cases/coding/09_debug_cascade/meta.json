@@ -1,0 +1,14 @@
+{
+  "id": "09_debug_cascade",
+  "category": "cascade_debugging",
+  "timeout_s": 420,
+  "expected_context_tier": "16k",
+  "required_tools": [
+    "read",
+    "edit",
+    "bash"
+  ],
+  "max_score": 100,
+  "suite": "coding",
+  "weight": 2.0
+}

@@ -1,0 +1,91 @@
+--- a/src/textual/_compositor.py
++++ b/src/textual/_compositor.py
+@@ -923,11 +923,8 @@
+         x -= region.x + gutter_left
+         y -= region.y + gutter_right
+ 
+-        if y < 0:
+-            return None, None
+-
+-        if x < 0:
+-            return widget, Offset(0, y)
++        if x < 0 or y < 0:
++            return widget, Offset(max(0, x), max(0, y))
+ 
+         visible_screen_stack.set(widget.app._background_screens)
+         line = widget.render_line(y)
+
+--- a/src/textual/pilot.py
++++ b/src/textual/pilot.py
+@@ -438,7 +438,7 @@
+         )
+ 
+         offset = Offset(message_arguments["x"], message_arguments["y"])
+-        if offset not in screen.region:
++        if offset not in screen.size.region:
+             raise OutOfBounds(
+                 "Target offset is outside of currently-visible screen region."
+             )
+
+--- a/src/textual/screen.py
++++ b/src/textual/screen.py
+@@ -1838,8 +1838,11 @@
+                     if select_offset is not None:
+                         content_widget = select_widget
+                         content_offset = select_offset
+-                        assert isinstance(content_widget.parent, Widget)
+-                        container = content_widget.parent
++                        container = (
++                            content_widget
++                            if isinstance(content_widget, Screen)
++                            else content_widget.parent
++                        )
+                     else:
+                         content_widget = None
+                         container = select_widget
+@@ -1893,8 +1896,11 @@
+                     if select_offset is not None:
+                         content_widget = select_widget
+                         content_offset = select_offset
+-                        assert isinstance(content_widget.parent, Widget)
+-                        container = content_widget.parent
++                        container = (
++                            content_widget
++                            if isinstance(content_widget, Screen)
++                            else content_widget.parent
++                        )
+                     else:
+                         content_widget = None
+                         container = select_widget
+
+--- a/tests/test_screen_padding_fix.py
++++ b/tests/test_screen_padding_fix.py
+@@ -0,0 +1,28 @@
++from textual.app import App, ComposeResult
++from textual.screen import Screen
++from textual.widgets import Label
++
++
++class PaddedScreen(Screen):
++    DEFAULT_CSS = """
++    PaddedScreen {
++        padding: 2 4;
++    }
++    """
++
++    def compose(self) -> ComposeResult:
++        yield Label("Hello padded screen")
++
++
++class PaddingCrashApp(App):
++    def on_mount(self) -> None:
++        self.push_screen(PaddedScreen())
++
++
++async def test_screen_padding_render_and_pilot() -> None:
++    app = PaddingCrashApp()
++    async with app.run_test(size=(80, 24)) as pilot:
++        await pilot.pause()
++        assert isinstance(app.screen, PaddedScreen)
++        assert app.screen.size.width == 80
++        assert app.screen.size.height == 24

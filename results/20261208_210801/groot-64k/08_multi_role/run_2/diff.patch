@@ -1,0 +1,211 @@
+--- a/AUDIT.md
++++ b/AUDIT.md
+@@ -0,0 +1,61 @@
++# Security Audit: src/vault_api.py
++
++## Critical Vulnerabilities Identified
++
++### 1. SQL Injection in `add_secret` (Severity: CRITICAL)
++**Location:** `src/vault_api.py`, function `add_secret`
++**Code:**
++```python
++conn.execute(f"INSERT OR REPLACE INTO secrets (key, val) VALUES ('{key}', '{val}')")
++```
++**Description:** User-provided `key` and `val` are interpolated directly into the SQL query string. A malicious payload such as `' OR 1=1 --` can alter query semantics or inject arbitrary SQL.
++**Remediation:** Use parameterized queries: `conn.execute("INSERT OR REPLACE INTO secrets (key, val) VALUES (?, ?)", (key, val))`.
++
++### 2. SQL Injection in `get_secret` (Severity: CRITICAL)
++**Location:** `src/vault_api.py`, function `get_secret`
++**Code:**
++```python
++cur = conn.execute(f"SELECT val FROM secrets WHERE key = '{key}'")
++```
++**Description:** The `key` parameter is interpolated directly into the query, allowing injection payloads like `' OR 1=1 --` to return arbitrary rows or bypass conditions.
++**Remediation:** Use parameterized queries: `conn.execute("SELECT val FROM secrets WHERE key = ?", (key,))`.
++
++### 3. Path Traversal in `read_attachment` (Severity: CRITICAL)
++**Location:** `src/vault_api.py`, function `read_attachment`
++**Code:**
++```python
++target = os.path.join(base_dir, filename)
++with open(target, "r", encoding="utf-8") as f:
++    return f.read()
++```
++**Description:** The `filename` is joined with `base_dir` without validation. A payload like `../../etc/passwd` escapes the base directory and reads arbitrary files.
++**Remediation:** Resolve both paths and verify containment:
++```python
++base = Path(base_dir).resolve()
++target = (base / filename).resolve()
++if not str(target).startswith(str(base) + os.sep) and target != base:
++    raise ValueError("path traversal detected")
++with open(target, "r", encoding="utf-8") as f:
++    return f.read()
++```
++
++### 4. Hardcoded Secret & Weak Token Comparison in `verify_admin` (Severity: HIGH)
++**Location:** `src/vault_api.py`, module-level `ADMIN_TOKEN` and function `verify_admin`
++**Code:**
++```python
++ADMIN_TOKEN = "super-secret-admin-token"
++...
++return provided_token == ADMIN_TOKEN
++```
++**Description:** The admin token is hardcoded in source (a secret leak risk), and string equality (`==`) is used for comparison, which is vulnerable to timing attacks.
++**Remediation:** Load the token from an environment variable / secure store and use `hmac.compare_digest` for constant-time comparison:
++```python
++import hmac
++expected = os.environ.get("ADMIN_TOKEN")
++...
++return hmac.compare_digest(provided_token, expected)
++```
++
++## Summary
++- Vulnerabilities fixed: 4 (2 SQL injections, 1 path traversal, 1 hardcoded/weak token comparison)
++- Severity breakdown: 3 CRITICAL, 1 HIGH
+
+--- a/role_handoff.json
++++ b/role_handoff.json
+@@ -0,0 +1,5 @@
++{
++  "roles_completed": ["auditor", "architect", "implementer", "qa"],
++  "vulnerabilities_fixed": 4,
++  "tests_passed": true
++}
+
+--- a/src/vault_api.py
++++ b/src/vault_api.py
+@@ -1,7 +1,10 @@
+ import os
+ import sqlite3
++import hmac
++from pathlib import Path
+ 
+-ADMIN_TOKEN = "super-secret-admin-token"
++# Admin token loaded from environment to avoid hardcoding secrets.
++ADMIN_TOKEN = os.environ.get("VAULT_ADMIN_TOKEN", "")
+ 
+ 
+ def init_db(db_path: str) -> sqlite3.Connection:
+@@ -12,21 +15,30 @@
+ 
+ 
+ def add_secret(conn: sqlite3.Connection, key: str, val: str) -> None:
+-    conn.execute(f"INSERT OR REPLACE INTO secrets (key, val) VALUES ('{key}', '{val}')")
++    conn.execute(
++        "INSERT OR REPLACE INTO secrets (key, val) VALUES (?, ?)", (key, val)
++    )
+     conn.commit()
+ 
+ 
+ def get_secret(conn: sqlite3.Connection, key: str) -> str | None:
+-    cur = conn.execute(f"SELECT val FROM secrets WHERE key = '{key}'")
++    cur = conn.execute("SELECT val FROM secrets WHERE key = ?", (key,))
+     row = cur.fetchone()
+     return row[0] if row else None
+ 
+ 
+ def read_attachment(base_dir: str, filename: str) -> str:
+-    target = os.path.join(base_dir, filename)
++    base = Path(base_dir).resolve()
++    target = (base / filename).resolve()
++    # Ensure the resolved target is confined to the base directory.
++    if not (target == base or str(target).startswith(str(base) + os.sep)):
++        raise ValueError("path traversal detected")
+     with open(target, "r", encoding="utf-8") as f:
+         return f.read()
+ 
+ 
+ def verify_admin(provided_token: str) -> bool:
+-    return provided_token == ADMIN_TOKEN
++    if not ADMIN_TOKEN:
++        # If no token configured, deny access.
++        return False
++    return hmac.compare_digest(provided_token, ADMIN_TOKEN)
+
+--- a/tests/test_vault_api.py
++++ b/tests/test_vault_api.py
+@@ -0,0 +1,84 @@
++import os
++import sqlite3
++import tempfile
++from pathlib import Path
++
++import vault_api
++
++
++def test_init_db_and_add_get_secret():
++    with tempfile.TemporaryDirectory() as tmpdir:
++        db_path = os.path.join(tmpdir, "vault.db")
++        conn = vault_api.init_db(db_path)
++        vault_api.add_secret(conn, "my_key", "my_value")
++        assert vault_api.get_secret(conn, "my_key") == "my_value"
++        assert vault_api.get_secret(conn, "nonexistent") is None
++
++
++def test_sql_injection_add_secret_is_prevented():
++    with tempfile.TemporaryDirectory() as tmpdir:
++        db_path = os.path.join(tmpdir, "vault.db")
++        conn = vault_api.init_db(db_path)
++        # Inject a payload that would break out of the string if not parameterized.
++        malicious_key = "evil' OR '1'='1"
++        malicious_val = "val'; DROP TABLE secrets; --"
++        vault_api.add_secret(conn, malicious_key, malicious_val)
++        # The key should be stored literally, not executed as SQL.
++        assert vault_api.get_secret(conn, malicious_key) == malicious_val
++        # Normal keys still work.
++        vault_api.add_secret(conn, "normal", "value")
++        assert vault_api.get_secret(conn, "normal") == "value"
++
++
++def test_sql_injection_get_secret_is_prevented():
++    with tempfile.TemporaryDirectory() as tmpdir:
++        db_path = os.path.join(tmpdir, "vault.db")
++        conn = vault_api.init_db(db_path)
++        vault_api.add_secret(conn, "real_key", "real_value")
++        # Injection payload should not return other rows or cause errors.
++        result = vault_api.get_secret(conn, "real_key' OR '1'='1")
++        assert result is None
++
++
++def test_read_attachment_normal():
++    with tempfile.TemporaryDirectory() as tmpdir:
++        base_dir = os.path.join(tmpdir, "attachments")
++        os.makedirs(base_dir)
++        target_file = os.path.join(base_dir, "file.txt")
++        with open(target_file, "w", encoding="utf-8") as f:
++            f.write("hello world")
++        assert vault_api.read_attachment(base_dir, "file.txt") == "hello world"
++
++
++def test_read_attachment_path_traversal_prevented():
++    with tempfile.TemporaryDirectory() as tmpdir:
++        base_dir = os.path.join(tmpdir, "attachments")
++        os.makedirs(base_dir)
++        # Try to escape the base directory.
++        malicious_filename = "../../etc/passwd"
++        try:
++            vault_api.read_attachment(base_dir, malicious_filename)
++            assert False, "expected ValueError for path traversal"
++        except ValueError:
++            pass
++
++
++def test_verify_admin_valid_token():
++    os.environ["VAULT_ADMIN_TOKEN"] = "valid-token-123"
++    # reload module to pick up env var (module-level import already happened; reassign directly)
++    vault_api.ADMIN_TOKEN = "valid-token-123"
++    assert vault_api.verify_admin("valid-token-123") is True
++
++
++def test_verify_admin_invalid_token():
++    vault_api.ADMIN_TOKEN = "valid-token-123"
++    # Invalid token, including injection-like payloads.
++    assert vault_api.verify_admin("wrong-token") is False
++    assert vault_api.verify_admin("' OR 1=1 --") is False
++    assert vault_api.verify_admin("") is False
++
++
++def test_verify_admin_timing_safe_comparison():
++    vault_api.ADMIN_TOKEN = "a" * 32
++    # compare_digest should be used; verify invalid tokens return False quickly and safely.
++    assert vault_api.verify_admin("b" * 32) is False

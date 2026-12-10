@@ -1,0 +1,102 @@
+--- a/normalized_inventory.json
++++ b/normalized_inventory.json
+@@ -0,0 +1,30 @@
++{
++  "active_users": [
++    {
++      "id": 101,
++      "name": "Şebnem Öztürk",
++      "city": "İzmir"
++    },
++    {
++      "id": 102,
++      "name": "Çağrı Yılmaz",
++      "city": "İstanbul"
++    },
++    {
++      "id": 104,
++      "name": "Işıl Aydın",
++      "city": "Eskişehir"
++    }
++  ],
++  "valid_ok_bytes": 5000,
++  "avg_enabled_latency_ms": 15.33,
++  "binary_header": {
++    "magic": "WIRD",
++    "version": 2,
++    "checksums": [
++      270544960,
++      2864434397,
++      16711935
++    ]
++  }
++}
+--- a/parse_weird.py
++++ b/parse_weird.py
+@@ -0,0 +1,66 @@
++import csv
++import gzip
++import json
++import sqlite3
++import struct
++from pathlib import Path
++
++data = Path("data")
++
++# 1. Legacy CSV (cp1254, semicolon-separated)
++active_users = []
++with open(data / "legacy_cp1254.csv", "rb") as f:
++    text = f.read().decode("cp1254")
++for row in csv.DictReader(text.splitlines(), delimiter=";"):
++    if (row.get("status") or "").strip().lower() != "active":
++        continue
++    active_users.append({
++        "id": int(row["id"].strip()),
++        "name": row["name"].strip(),
++        "city": row["city"].strip(),
++    })
++active_users.sort(key=lambda u: u["id"])
++
++# 2. Events JSONL (gzip) - skip invalid lines
++valid_ok_bytes = 0
++with gzip.open(data / "events.jsonl.gz", "rt", encoding="utf-8", errors="replace") as f:
++    for line in f:
++        line = line.strip()
++        if not line:
++            continue
++        try:
++            obj = json.loads(line)
++        except json.JSONDecodeError:
++            continue
++        if isinstance(obj, dict) and obj.get("ok") is True:
++            b = obj.get("bytes")
++            if isinstance(b, (int, float)) and not isinstance(b, bool):
++                valid_ok_bytes += int(b)
++
++# 3. SQLite metrics
++conn = sqlite3.connect(data / "metrics.sqlite")
++rows = conn.execute("SELECT latency_ms FROM node_metrics WHERE enabled = 1").fetchall()
++conn.close()
++if rows:
++    avg_enabled_latency_ms = round(sum(r[0] for r in rows) / len(rows), 2)
++else:
++    avg_enabled_latency_ms = 0.0
++
++# 4. Binary header (little-endian)
++raw = (data / "blob_header.bin").read_bytes()
++magic = raw[0:4].decode("ascii")
++version, count = struct.unpack("<HH", raw[4:8])
++checksums = list(struct.unpack(f"<{count}I", raw[8:8 + 4 * count]))
++binary_header = {"magic": magic, "version": version, "checksums": checksums}
++
++inventory = {
++    "active_users": active_users,
++    "valid_ok_bytes": valid_ok_bytes,
++    "avg_enabled_latency_ms": avg_enabled_latency_ms,
++    "binary_header": binary_header,
++}
++
++with open("normalized_inventory.json", "w", encoding="utf-8") as f:
++    json.dump(inventory, f, ensure_ascii=False, indent=2)
++
++print(json.dumps(inventory, ensure_ascii=False, indent=2))

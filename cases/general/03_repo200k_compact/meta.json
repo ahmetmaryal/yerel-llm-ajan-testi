@@ -1,0 +1,17 @@
+{
+  "id": "03_repo200k_compact",
+  "category": "large_repo_build_packaging",
+  "timeout_s": 900,
+  "expected_context_tier": "200k",
+  "required_tools": [
+    "find",
+    "grep",
+    "read",
+    "edit",
+    "write",
+    "bash"
+  ],
+  "max_score": 100,
+  "suite": "general",
+  "weight": 2.5
+}

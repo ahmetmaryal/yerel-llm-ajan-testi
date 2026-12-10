@@ -1,0 +1,51 @@
+--- a/pydantic_ai_slim/pydantic_ai/durable_exec/_toolset.py
++++ b/pydantic_ai_slim/pydantic_ai/durable_exec/_toolset.py
+@@ -384,7 +384,7 @@
+ 
+ @dataclass(kw_only=True)
+ class _CarriesSideEffects:
+-    side_effects: RecordedSideEffects = field(default=None, compare=False)
++    side_effects: RecordedSideEffects | None = field(default=None, compare=False)
+ 
+ 
+ @dataclass
+@@ -518,7 +518,7 @@
+ 
+ 
+ @dataclass
+-class _ToolReturnWithRawContent(_RecordsContentFiles):
++class _ToolReturnWithRawContent(_RecordsContentFiles, _CarriesSideEffects):
+     # Emitted only for a `ToolReturn` whose `content` holds an item that isn't `UserContent`. Loading
+     # `ToolReturn.content` validates each item as `UserContent`, which would turn a dict shaped like a file
+     # part into that part; this keeps such items as the tool returned them, so the run sees the same
+
+--- a/test_dataclass.py
++++ b/test_dataclass.py
+@@ -0,0 +1,27 @@
++from dataclasses import dataclass
++
++@dataclass(kw_only=True)
++class Base:
++    x: int = 1
++
++@dataclass
++class Sub(Base):
++    y: int = 2
++
++try:
++    s = Sub(3) # This should fail if Base is kw_only and Sub is not? No, wait.
++except Exception as e:
++    print(f"Error: {e}")
++
++try:
++    s = Sub(y=3)
++    print("Success with y=3")
++except Exception as e:
++    print(f"Error: {e}")
++
++try:
++    # What if we want to set x?
++    s = Sub(x=5, y=3) # This should fail if Base is kw_only and Sub is not!
++    print("Success with x=5, y=3")
++except Exception as e:
++    print(f"Error: {e}")

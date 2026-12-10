@@ -1,0 +1,346 @@
+--- a/.github/workflows/appimage.yml
++++ b/.github/workflows/appimage.yml
+@@ -5,4 +5,17 @@
+     runs-on: ubuntu-latest
+     steps:
+       - uses: actions/checkout@v4
+-      - run: ./packaging/appimage/build-appimage.sh
++      - uses: actions/setup-python@v5
++        with:
++          python-version: "3.12"
++      - run: pip install nuitka
++      - name: Install appimagetool
++        run: |
++          wget -qO /usr/local/bin/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
++          chmod +x /usr/local/bin/appimagetool
++      - name: Build AppImage
++        run: ./packaging/appimage/build-appimage.sh
++      - uses: actions/upload-artifact@v4
++        with:
++          name: textual-bundle-appimage
++          path: dist/*.AppImage
+
+--- a/.github/workflows/nuitka-build.yml
++++ b/.github/workflows/nuitka-build.yml
+@@ -5,6 +5,18 @@
+     runs-on: ubuntu-latest
+     steps:
+       - uses: actions/checkout@v4
++      - uses: actions/setup-python@v5
++        with:
++          python-version: "3.12"
+       - run: pip install nuitka
+-      # Broken: wrong entry path, missing --standalone/--onefile, missing --include-package and data dir
+-      - run: python -m nuitka src/app.py -o textual-bundle
++      # Compile the package entry point; include the plugin package and data files
++      - name: Build Nuitka binary
++        env:
++          PYTHONPATH: src
++        run: >-
++          python -m nuitka
++          --standalone --onefile
++          --include-package=textual_cli_bundle
++          --include-data-dir=src/textual_cli_bundle/assets=textual_cli_bundle/assets
++          --output-filename=textual-bundle
++          src/textual_cli_bundle/app.py
+
+--- a/debian/changelog
++++ b/debian/changelog
+@@ -1,2 +1,5 @@
+-textual-cli-bundle (0.1-1) unstable; urgency=low
+-  * Broken changelog missing signature line and timestamp
++textual-cli-bundle (1.4.2-1) unstable; urgency=medium
++
++  * Initial release.
++
++ -- Textual CLI Bundle Maintainers <maintainers@example.com>  Sat, 10 Dec 2026 00:00:00 +0000
+
+--- a/debian/control
++++ b/debian/control
+@@ -1,8 +1,13 @@
+-Source: textual_cli_bundle
++Source: textual-cli-bundle
+ Section: utils
+-Priority: extra
+-Build-Depends: debhelper (>= 9)
++Priority: optional
++Maintainer: Textual CLI Bundle Maintainers <maintainers@example.com>
++Build-Depends: debhelper-compat (= 13), python3-all, python3-setuptools
++Rules-Requires-Root: no
++Standards-Version: 4.6.2
+ 
+ Package: textual-cli-bundle
+-Architecture: invalid-arch
+-Description: Broken control file missing Depends and Maintainer
++Architecture: all
++Depends: ${python3:Depends}, ${misc:Depends}
++Description: Textual CLI bundle application
++ A command-line utility that bundles the textual_cli_bundle package.
+
+--- a/debian/rules
++++ b/debian/rules
+@@ -1,3 +1,4 @@
+ #!/usr/bin/make -f
++
+ %:
+-	dh $@ --buildsystem=invalid_system
++	dh $@ --with python3 --buildsystem=pybuild
+
+--- a/flake.nix
++++ b/flake.nix
+@@ -1,9 +1,43 @@
+ {
+-  description = "Broken flake";
++  description = "Textual CLI bundle";
++
+   inputs = {
+-    nixpkgs.url = "github:NixOS/nixpkgs/invalid-branch-name-that-breaks"
++    nixpkgs.url = "github:NixOS/nixpkgs/nixos-24.05";
+   };
++
+   outputs = { self, nixpkgs }: {
+-    packages.default = "not-a-derivation"
++    packages.x86_64-linux.default = let
++      pkgs = nixpkgs.legacyPackages.x86_64-linux;
++      launcherFile = ./packaging/launcher.sh;
++    in pkgs.stdenv.mkDerivation {
++      pname = "textual-cli-bundle";
++      version = "1.4.2";
++      src = ./src/textual_cli_bundle;
++
++      buildInputs = [ pkgs.python3 ];
++
++      installPhase = ''
++        runHook preInstall
++        mkdir -p "$out/lib/python3/site-packages" "$out/bin"
++        cp -r . "$out/lib/python3/site-packages/textual_cli_bundle"
++        sed "s|@OUT@|${out}|g" ${launcherFile} > "$out/bin/textual-bundle"
++        chmod +x "$out/bin/textual-bundle"
++        runHook postInstall
++      '';
++
++      meta = {
++        description = "Textual CLI bundle application";
++        license = pkgs.lib.licenses.mit;
++        mainProgram = "textual-bundle";
++      };
++    };
++
++    apps.x86_64-linux.default = {
++      type = "app";
++      program = "${self.packages.x86_64-linux.default}/bin/textual-bundle";
++      meta = {
++        description = "Textual CLI bundle application";
++      };
++    };
+   };
+ }
+
+--- a/packaging/appimage/build-appimage.sh
++++ b/packaging/appimage/build-appimage.sh
+@@ -1,5 +1,85 @@
+ #!/bin/bash
+-# Broken AppImage builder: missing AppRun, missing .desktop, wrong arch, no icon
+-mkdir -p AppDir/usr/bin
+-cp dist/app.bin AppDir/usr/bin/
+-appimagetool AppDir
++set -euo pipefail
++
++APP_NAME=textual-bundle
++APP_ID=com.example.TextualBundle
++VERSION=1.4.2
++ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
++APPDIR="$ROOT/AppDir"
++DIST_DIR="$ROOT/dist"
++ARCH="$(uname -m)"
++case "$ARCH" in
++  x86_64|amd64) ARCH=x86_64 ;;
++  aarch64|arm64) ARCH=aarch64 ;;
++  *) echo "Unsupported arch: $ARCH" >&2; exit 1 ;;
++esac
++
++cd "$ROOT"
++
++# Build the binary if it does not exist yet
++if [ ! -f "$DIST_DIR/$APP_NAME" ]; then
++  echo "Building $APP_NAME with Nuitka..."
++  env PYTHONPATH=src python3 -m nuitka \
++    --standalone --onefile \
++    --include-package=textual_cli_bundle \
++    --include-data-dir=src/textual_cli_bundle/assets=textual_cli_bundle/assets \
++    --output-filename="$APP_NAME" \
++    src/textual_cli_bundle/app.py
++  mkdir -p "$DIST_DIR"
++  cp "$APP_NAME" "$DIST_DIR/$APP_NAME"
++fi
++
++# Stage the AppDir
++rm -rf "$APPDIR"
++mkdir -p "$APPDIR/usr/bin" \
++         "$APPDIR/usr/share/applications" \
++         "$APPDIR/usr/share/icons/hicolor/scalable/apps" \
++         "$APPDIR/usr/share/icons/hicolor/256x256/png"
++
++cp "$DIST_DIR/$APP_NAME" "$APPDIR/usr/bin/$APP_NAME"
++chmod 755 "$APPDIR/usr/bin/$APP_NAME"
++
++cat > "$APPDIR/AppRun" <<'LAUNCHER'
++#!/bin/sh
++HERE="$(dirname "$(readlink -f "$0")")"
++exec "$HERE/usr/bin/textual-bundle" "$@"
++LAUNCHER
++chmod 755 "$APPDIR/AppRun"
++
++cat > "$APPDIR/$APP_NAME.desktop" <<DESKTOP
++[Desktop Entry]
++Type=Application
++Name=Textual Bundle
++Comment=Textual CLI bundle application
++Exec=$APP_NAME
++Icon=$APP_NAME
++Categories=Utility;
++Terminal=false
++DESKTOP
++
++cat > "$APPDIR/usr/share/icons/hicolor/scalable/apps/$APP_NAME.svg" <<'SVG'
++<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
++  <rect width="256" height="256" rx="32" fill="#1f6feb"/>
++  <text x="128" y="150" font-size="96" text-anchor="middle" fill="#ffffff" font-family="sans-serif">T</text>
++</svg>
++SVG
++
++python3 - "$APPDIR/usr/share/icons/hicolor/256x256/png/$APP_NAME.png" <<'PY'
++import struct, sys, zlib
++out = sys.argv[1]
++w = h = 256
++raw = b"".join(b"\x00" + b"\x1f\x6f\xeb" * w for _ in range(h))
++def chunk(t, d):
++    c = struct.pack(">I", len(d)) + t + d
++    return c + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
++png = b"\x89PNG\r\n\x1a\n"
++png += chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
++png += chunk(b"IDAT", zlib.compress(raw))
++png += chunk(b"IEND", b"")
++open(out, "wb").write(png)
++PY
++chmod 644 "$APPDIR/usr/share/icons/hicolor/256x256/png/$APP_NAME.png"
++
++cp "$APPDIR/usr/share/icons/hicolor/256x256/png/$APP_NAME.png" "$APPDIR/$APP_NAME.png"
++
++appimagetool "$APPDIR" "$DIST_DIR/${APP_NAME}-${VERSION}-${ARCH}.AppImage"
+
+--- a/packaging/arch/PKGBUILD
++++ b/packaging/arch/PKGBUILD
+@@ -1,16 +1,31 @@
+-# Maintainer: broken
+-pkgname=Textual CLI Bundle!
+-pkgver=
+-pkgrel=0
+-arch=(any_invalid)
+-depends=('python' 'nonexistent-lib-xyz')
+-source=("git+https://example.com/broken.git")
++# Maintainer: Textual CLI Bundle Maintainers <maintainers@example.com>
++pkgname=textual-cli-bundle
++pkgver=1.4.2
++pkgrel=1
++pkgdesc="Textual CLI bundle application"
++arch=('any')
++url="https://github.com/Textualize/textual"
++license=('MIT')
++depends=('python')
++makedepends=('python-build' 'python-installer')
++source=()
+ 
+ build() {
+-  cd "$srcdir/wrong_folder"
+-  python setup.py build
++  cd "$startdir/../.."
++  python3 -m compileall -q src/textual_cli_bundle
+ }
+ 
+ package() {
+-  cp -r src/* /usr/bin/
++  cd "$startdir/../.."
++  install -Dm644 src/textual_cli_bundle/__init__.py \
++    "$pkgdir/usr/lib/python3/site-packages/textual_cli_bundle/__init__.py"
++  cp -r src/textual_cli_bundle/plugins src/textual_cli_bundle/assets \
++    "$pkgdir/usr/lib/python3/site-packages/textual_cli_bundle/"
++  install -Dm644 src/textual_cli_bundle/app.py \
++    "$pkgdir/usr/lib/python3/site-packages/textual_cli_bundle/app.py"
++  cat > "$pkgdir/usr/bin/textual-bundle" <<'LAUNCHER'
++#!/bin/sh
++exec python3 -m textual_cli_bundle.app "$@"
++LAUNCHER
++  chmod 755 "$pkgdir/usr/bin/textual-bundle"
+ }
+
+--- a/packaging/launcher.sh
++++ b/packaging/launcher.sh
+@@ -0,0 +1,3 @@
++#!/bin/sh
++export PYTHONPATH="@OUT@/lib/python3/site-packages${PYTHONPATH:+:$PYTHONPATH}"
++exec python3 -m textual_cli_bundle.app "$@"
+
+--- a/src/textual_cli_bundle/app.py
++++ b/src/textual_cli_bundle/app.py
+@@ -1,27 +1,47 @@
+-import importlib
+-import os
++"""Entry point for the textual-cli-bundle application.
++
++Designed to run both under CPython and when compiled with Nuitka
++(--standalone --onefile). Plugin modules are imported statically so they
++are visible to Nuitka's analysis, and data files are resolved relative
++to this file rather than the current working directory.
++"""
+ import sys
++from pathlib import Path
+ 
+-PLUGINS = ["metrics", "themes"]
++try:  # Package context (installed or PYTHONPATH=src)
++    import textual_cli_bundle
++    from textual_cli_bundle.plugins import metrics, themes
++except ImportError:  # Loose script execution (python3 src/textual_cli_bundle/app.py)
++    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
++    import textual_cli_bundle
++    from textual_cli_bundle.plugins import metrics, themes
++
++PLUGINS = [metrics, themes]
++
++ASSETS_DIR = Path(textual_cli_bundle.__file__).resolve().parent / "assets"
++
+ 
+ def load_banner() -> str:
+-    # Broken relative path assumption that fails in standalone/onefile builds
+-    p = os.path.join(os.getcwd(), "assets", "banner.txt")
+-    with open(p, "r", encoding="utf-8") as f:
+-        return f.read().strip()
++    # Resolve relative to this file so it works under CPython, Nuitka
++    # standalone and onefile builds alike (do NOT use os.getcwd()).
++    banner_path = ASSETS_DIR / "banner.txt"
++    return banner_path.read_text(encoding="utf-8").strip()
++
+ 
+ def load_plugins() -> list[str]:
+-    results = []
+-    for name in PLUGINS:
+-        mod = importlib.import_module(f"textual_cli_bundle.plugins.{name}")
+-        results.append(mod.run_plugin())
+-    return results
++    return [plugin.run_plugin() for plugin in PLUGINS]
++
+ 
+ def main() -> int:
++    check_only = "--check" in sys.argv[1:]
+     banner = load_banner()
+     plugins = load_plugins()
+-    print(f"{banner}|{','.join(plugins)}")
++    if check_only:
++        print(f"OK {banner} | {','.join(plugins)}")
++    else:
++        print(f"{banner}|{','.join(plugins)}")
+     return 0
++
+ 
+ if __name__ == "__main__":
+     sys.exit(main())

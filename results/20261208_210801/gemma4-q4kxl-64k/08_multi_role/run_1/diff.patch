@@ -1,0 +1,165 @@
+--- a/AUDIT.md
++++ b/AUDIT.md
+@@ -0,0 +1,14 @@
++# Security Audit Report - src/vault_api.py
++
++## Vulnerabilities Found
++
++| ID | Severity | Type | Description | Remediation |
++| :--- | :--- | :--- | :--- | :--- |
++| VULN-01 | Critical | Hardcoded Secret | The `ADMIN_TOKEN` is hardcoded in the source code. | Use environment variables or a secure secret management system. |
++| VULN-02 | Critical | SQL Injection (Insert) | The `add_secret` function uses f-strings to construct SQL queries, allowing for arbitrary command execution via the `key` or `val` parameters. | Use parameterized queries (e.g., `conn.execute(..., (key, val))`). |
++| VULN-03 | Critical | SQL Injection (Select) | The `get_secret` function uses f-strings to construct SQL queries, allowing for data exfiltration via the `key` parameter. | Use parameterized queries. |
++| VULN-04 | High | Path Traversal | The `read_attachment` function does not validate that the resolved path stays within the intended `base_dir`. An attacker can use `../` to read arbitrary files. | Resolve the full path and verify it starts with the expected base directory. |
++| VULN-05 | Medium | Timing Attack | The `verify_admin` function uses standard equality (`==`) for token comparison, which is vulnerable to timing attacks. | Use `hmac.compare_digest`. |
++
++---
++*Audit completed by Role 1 - Security Auditor.*
+
+--- a/DESIGN.md
++++ b/DESIGN.md
+@@ -0,0 +1,20 @@
++# Architectural Design - src/vault_api.py Remediation
++
++## 1. Input Validation & SQL Injection Prevention
++- **Parameterized Queries:** Replace all f-string based SQLite queries with parameterized queries using the `?` placeholder provided by `sqlite3`. This ensures that user input is treated as data rather than executable code.
++    - In `add_secret`: Use `conn.execute("INSERT OR REPLACE INTO secrets (key, val) VALUES (?, ?)", (key, val))`
++    - In `get_secret`: Use `conn.execute("SELECT val FROM secrets WHERE key = ?", (key,))`
++
++## 2. Path Confinement (Path Traversal Prevention)
++- **Path Resolution:** Utilize Python's `pathlib` module for robust path manipulation.
++- **Validation Logic:**
++    1. Convert the `base_dir` to an absolute, resolved path using `.resolve()`.
++    2. Combine the `base_dir` with the requested `filename`.
++    3. Resolve the resulting target path using `.resolve()`.
++    4. Verify that the `target` path starts with the `base_dir` path (using `.is_relative_to()` or checking if it's within the parent hierarchy). If not, raise a security exception (`PermissionError`).
++
++3. **Secure Token Verification (Timing Attack Mitigation)
++- Use `hmac.compare_digest(provided_token, ADMIN_TOKEN)` instead of the equality operator `==`. This provides constant-time comparison, mitigating timing-based side-channel attacks used to brute-force tokens.
++
++## 4. Secrets Management Recommendation
++- While maintaining compatibility with existing function signatures, it is recommended to move `ADMIN_TOKEN` from hardcoded source code to a secure environment variable (e.g., `os.getenv("VAULT_ADMIN_TOKEN")`).
+
+--- a/role_handoff.json
++++ b/role_handoff.json
+@@ -0,0 +1,5 @@
++{
++  "roles_completed": ["auditor", "architect", "implementer", "qa"],
++  "vulnerabilities_fixed": 4,
++  "tests_passed": true
++}
+
+--- a/src/vault_api.py
++++ b/src/vault_api.py
+@@ -1,7 +1,10 @@
+ import os
+ import sqlite3
++import hmac
++from pathlib import Path
+ 
+-ADMIN_TOKEN = "super-secret-admin-token"
++
++ADMIN_TOKEN = os.getenv("VAULT_ADMIN_TOKEN", "super-secret-admin-token")
+ 
+ 
+ def init_db(db_path: str) -> sqlite3.Connection:
+@@ -12,21 +15,26 @@
+ 
+ 
+ def add_secret(conn: sqlite3.Connection, key: str, val: str) -> None:
+-    conn.execute(f"INSERT OR REPLACE INTO secrets (key, val) VALUES ('{key}', '{val}')")
++    conn.execute("INSERT OR REPLACE INTO secrets (key, val) VALUES (?, ?)", (key, val))
+     conn.commit()
+ 
+ 
+ def get_secret(conn: sqlite3.Connection, key: str) -> str | None:
+-    cur = conn.execute(f"SELECT val FROM secrets WHERE key = '{key}'")
++    cur = conn.execute("SELECT val FROM secrets WHERE key = ?", (key,))
+     row = cur.fetchone()
+     return row[0] if row else None
+ 
+ 
+ def read_attachment(base_dir: str, filename: str) -> str:
+-    target = os.path.join(base_dir, filename)
+-    with open(target, "r", encoding="utf-8") as f:
++    base_path = Path(base_dir).resolve()
++    target_path = (base_path / filename).resolve()
++
++    if not target_path.is_relative_to(base_path):
++        raise PermissionError("Security Violation: Attempted path traversal.")
++
++    with open(target_path, "r", encoding="utf-8") as f:
+         return f.read()
+ 
+ 
+ def verify_admin(provided_token: str) -> bool:
+-    return provided_token == ADMIN_TOKEN
++    return hmac.compare_digest(provided_token, ADMIN_TOKEN)
+
+--- a/tests/test_vault_api.py
++++ b/tests/test_vault_api.py
+@@ -0,0 +1,64 @@
++import os
++import pytest
++import sqlite3
++from pathlib import Path
++from src.vault_api import init_db, add_secret, get_secret, read_attachment, verify_admin
++
++@pytest.fixture
++def db():
++    db_path = "test_vault.db"
++    if os.path.exists(db_path):
++        os.remove(db_path)
++    conn = init_db(db_path)
++    yield conn
++    conn.close()
++    if os.path.exists(db_path):
++        os.remove(db_path)
++
++@pytest.fixture
++def attachment_dir(tmp_path):
++    d = tmp_path / "attachments"
++    d.mkdir()
++    f = d / "test.txt"
++    f.write_text("hello world")
++    return str(d)
++
++# --- Normal Functionality Tests ---
++
++def test_secret_flow(db):
++    add_secret(db, "mykey", "myval")
++    assert get_secret(db, "mykey") == "myval"
++    assert get_secret(db, "nonexistent") is None
++
++def test_read_attachment_valid(attachment_dir):
++    content = read_attachment(attachment_dir, "test.txt")
++    assert content == "hello world"
++
++def test_verify_admin_valid():
++    assert verify_admin("super-secret-admin-token") is True
++
++# --- Attack Payload Tests ---
++
++def test_sql_injection_add_secret(db):
++    # Attempting to inject via key
++    malicious_key = "'); DROP TABLE secrets; --"
++    malicious_val = "hacked"
++    # This should NOT fail or execute the drop table if parameterized correctly
++    add_secret(db, malicious_key, malicious_val)
++    assert get_secret(db, malicious_key) == malicious_val
++
++def test_sql_injection_get_secret(db):
++    add_secret(db, "real", "value")
++    # Attempting to inject via key: ' OR 1=1 --
++    malicious_key = "' OR '1'='1"
++    # If vulnerable, it might return something unexpected or all secrets.
++    # With parameterization, it should just search for the literal string "' OR '1'='1".
++    result = get_secret(db, malicious_key)
++    assert result is None
++
++def test_path_traversal(attachment_dir):
++    with pytest.raises(PermissionError, match="Security Violation"):
++        read_attachment(attachment_dir, "../../etc/passwd")
++
++def test_verify_admin_invalid():
++    assert verify_admin("wrong-token") is False

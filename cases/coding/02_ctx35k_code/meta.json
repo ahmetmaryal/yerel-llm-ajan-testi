@@ -1,0 +1,15 @@
+{
+  "id": "02_ctx35k_code",
+  "category": "high_context_coding",
+  "timeout_s": 1200,
+  "expected_context_tier": "35k",
+  "required_tools": [
+    "read",
+    "grep",
+    "edit",
+    "bash"
+  ],
+  "max_score": 100,
+  "suite": "coding",
+  "weight": 2.5
+}

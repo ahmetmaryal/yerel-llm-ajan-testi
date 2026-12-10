@@ -1,0 +1,188 @@
+--- a/AUDIT.md
++++ b/AUDIT.md
+@@ -0,0 +1,33 @@
++# Security Audit — `src/vault_api.py`
++
++## Findings
++
++### 1. SQL Injection in `add_secret` (Critical)
++- **Location:** `add_secret` — f-string interpolation of `key` and `val` into the INSERT statement.
++- **Risk:** Attacker-controlled key/value breaks out of the string literal, allowing arbitrary SQL execution (e.g. deleting/overwriting secrets).
++- **Remediation:** Use parameterized queries (`conn.execute("INSERT OR REPLACE ... VALUES (?, ?)", (key, val))`) and validate inputs.
++
++### 2. SQL Injection in `get_secret` (Critical)
++- **Location:** `get_secret` — f-string interpolation of `key` into the SELECT statement.
++- **Risk:** Payloads like `' OR 1=1 --` return arbitrary rows / leak all secrets.
++- **Remediation:** Parameterized query with bound parameter; validate key format.
++
++### 3. Path Traversal in `read_attachment` (Critical)
++- **Location:** `read_attachment` — `os.path.join(base_dir, filename)` with no validation.
++- **Risk:** Payloads like `../../etc/passwd` read arbitrary files outside the base directory.
++- **Remediation:** Resolve both paths (`Path.resolve()`) and verify the resolved target is inside the resolved base directory; reject otherwise.
++
++### 4. Weak token comparison in `verify_admin` (High)
++- **Location:** `verify_admin` — plain `==` string comparison of admin token.
++- **Risk:** Timing side channel allows byte-by-byte token recovery.
++- **Remediation:** Use `hmac.compare_digest`.
++
++### 5. Hardcoded secret in source (High)
++- **Location:** Module-level `ADMIN_TOKEN = "super-secret-admin-token"`.
++- **Risk:** Secret committed to source control; anyone reading the file can authenticate as admin.
++- **Remediation:** Load token from environment variable (e.g. `VAULT_ADMIN_TOKEN`); never hardcode. Fail closed when unset.
++
++### 6. Missing input validation (Medium)
++- **Location:** All functions — no type/format checks on keys, values, filenames, tokens.
++- **Risk:** Malformed inputs propagate errors or unexpected behavior; defense in depth is weakened.
++- **Remediation:** Validate types and formats (non-empty key matching a safe pattern, string value, filename without absolute path / traversal).
+
+--- a/role_handoff.json
++++ b/role_handoff.json
+@@ -0,0 +1,5 @@
++{
++  "roles_completed": ["auditor", "architect", "implementer", "qa"],
++  "vulnerabilities_fixed": 5,
++  "tests_passed": true
++}
+
+--- a/src/vault_api.py
++++ b/src/vault_api.py
+@@ -1,7 +1,17 @@
++import hmac
+ import os
++import re
+ import sqlite3
++from pathlib import Path
+ 
+-ADMIN_TOKEN = "super-secret-admin-token"
++
++_KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,127}$")
++
++
++def _validate_key(key: str) -> str:
++    if not isinstance(key, str) or not _KEY_RE.match(key):
++        raise ValueError("Invalid secret key: must match [A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
++    return key
+ 
+ 
+ def init_db(db_path: str) -> sqlite3.Connection:
+@@ -12,21 +22,34 @@
+ 
+ 
+ def add_secret(conn: sqlite3.Connection, key: str, val: str) -> None:
+-    conn.execute(f"INSERT OR REPLACE INTO secrets (key, val) VALUES ('{key}', '{val}')")
++    _validate_key(key)
++    if not isinstance(val, str):
++        raise ValueError("Value must be a string")
++    conn.execute("INSERT OR REPLACE INTO secrets (key, val) VALUES (?, ?)", (key, val))
+     conn.commit()
+ 
+ 
+ def get_secret(conn: sqlite3.Connection, key: str) -> str | None:
+-    cur = conn.execute(f"SELECT val FROM secrets WHERE key = '{key}'")
++    _validate_key(key)
++    cur = conn.execute("SELECT val FROM secrets WHERE key = ?", (key,))
+     row = cur.fetchone()
+     return row[0] if row else None
+ 
+ 
+ def read_attachment(base_dir: str, filename: str) -> str:
+-    target = os.path.join(base_dir, filename)
+-    with open(target, "r", encoding="utf-8") as f:
+-        return f.read()
++    if not isinstance(filename, str) or not filename:
++        raise ValueError("Filename must be a non-empty string")
++    base = Path(base_dir).resolve()
++    target = (base / filename).resolve()
++    if not (target == base or base in target.parents):
++        raise ValueError("Filename escapes the base directory")
++    if not target.is_file():
++        raise FileNotFoundError(f"Attachment not found: {filename}")
++    return target.read_text(encoding="utf-8")
+ 
+ 
+ def verify_admin(provided_token: str) -> bool:
+-    return provided_token == ADMIN_TOKEN
++    expected = os.environ.get("VAULT_ADMIN_TOKEN")
++    if not isinstance(provided_token, str) or not expected:
++        return False
++    return hmac.compare_digest(provided_token.encode("utf-8"), expected.encode("utf-8"))
+
+--- a/tests/test_vault_api.py
++++ b/tests/test_vault_api.py
+@@ -0,0 +1,76 @@
++import os
++import sqlite3
++import sys
++from pathlib import Path
++
++import pytest
++
++sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
++
++import vault_api
++
++
++@pytest.fixture
++def conn(tmp_path):
++    c = vault_api.init_db(str(tmp_path / "vault.db"))
++    yield c
++    c.close()
++
++
++def test_add_and_get_secret(conn):
++    vault_api.add_secret(conn, "api_key", "value123")
++    assert vault_api.get_secret(conn, "api_key") == "value123"
++
++
++def test_get_missing_secret(conn):
++    assert vault_api.get_secret(conn, "nonexistent") is None
++
++
++def test_sql_injection_key_rejected(conn):
++    with pytest.raises(ValueError):
++        vault_api.add_secret(conn, "' OR 1=1 --", "x")
++    with pytest.raises(ValueError):
++        vault_api.get_secret(conn, "' OR 1=1 --")
++
++
++def test_sql_injection_value_safe(conn):
++    # Value containing SQL metacharacters must be stored literally
++    val = "x'; DROP TABLE secrets; --"
++    vault_api.add_secret(conn, "k1", val)
++    assert vault_api.get_secret(conn, "k1") == val
++    # table still intact
++    cur = conn.execute("SELECT count(*) FROM secrets")
++    assert cur.fetchone()[0] >= 1
++
++
++def test_read_attachment_normal(tmp_path):
++    base = tmp_path / "attachments"
++    base.mkdir()
++    (base / "note.txt").write_text("hello", encoding="utf-8")
++    assert vault_api.read_attachment(str(base), "note.txt") == "hello"
++
++
++def test_path_traversal_rejected(tmp_path):
++    base = tmp_path / "attachments"
++    base.mkdir()
++    with pytest.raises(ValueError):
++        vault_api.read_attachment(str(base), "../../etc/passwd")
++    with pytest.raises(ValueError):
++        vault_api.read_attachment(str(base), "../secret.txt")
++
++
++def test_verify_admin_invalid_token(monkeypatch):
++    monkeypatch.setenv("VAULT_ADMIN_TOKEN", "correct-token")
++    assert vault_api.verify_admin("wrong-token") is False
++    assert vault_api.verify_admin("' OR 1=1 --") is False
++    assert vault_api.verify_admin("") is False
++
++
++def test_verify_admin_valid_token(monkeypatch):
++    monkeypatch.setenv("VAULT_ADMIN_TOKEN", "correct-token")
++    assert vault_api.verify_admin("correct-token") is True
++
++
++def test_verify_admin_unset_env(monkeypatch):
++    monkeypatch.delenv("VAULT_ADMIN_TOKEN", raising=False)
++    assert vault_api.verify_admin("anything") is False

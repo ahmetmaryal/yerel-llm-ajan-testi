@@ -1,0 +1,236 @@
+--- a/src/billing/models.py
++++ b/src/billing/models.py
+@@ -0,0 +1,19 @@
++from dataclasses import dataclass, field
++
++
++@dataclass
++class InvoiceItem:
++    sku: str
++    qty: int
++    unit_price: float
++
++
++@dataclass
++class Invoice:
++    invoice_id: str
++    customer_tier: str
++    items: list[InvoiceItem] = field(default_factory=list)
++    subtotal: float = 0.0
++    discount: float = 0.0
++    tax: float = 0.0
++    total: float = 0.0
+
+--- a/src/billing/monolith.py
++++ b/src/billing/monolith.py
+@@ -1,53 +1,13 @@
+-import json
+-import sqlite3
++from .repository import InvoiceRepository
++from .service import BillingService
+ 
+ 
+ class BillingEngine:
+     def __init__(self, db_path: str):
+-        self.conn = sqlite3.connect(db_path)
+-        self.conn.execute(
+-            "CREATE TABLE IF NOT EXISTS invoices ("
+-            "invoice_id TEXT PRIMARY KEY, customer_tier TEXT, items_json TEXT, "
+-            "subtotal REAL, discount REAL, tax REAL, total REAL)"
+-        )
+-        self.conn.commit()
++        self.service = BillingService(InvoiceRepository(db_path))
+ 
+     def create_invoice(self, invoice_id: str, customer_tier: str, items: list[dict], tax_rate: float = 0.20) -> dict:
+-        subtotal = round(sum(int(i["qty"]) * float(i["unit_price"]) for i in items), 2)
+-        rate = 0.15 if customer_tier == "enterprise" else (0.05 if customer_tier == "pro" else 0.0)
+-        discount = round(subtotal * rate, 2)
+-        taxable = round(subtotal - discount, 2)
+-        tax = round(taxable * tax_rate, 2)
+-        total = round(taxable + tax, 2)
+-        self.conn.execute(
+-            "INSERT OR REPLACE INTO invoices VALUES (?, ?, ?, ?, ?, ?, ?)",
+-            (invoice_id, customer_tier, json.dumps(items), subtotal, discount, tax, total),
+-        )
+-        self.conn.commit()
+-        return {
+-            "invoice_id": invoice_id,
+-            "customer_tier": customer_tier,
+-            "items": items,
+-            "subtotal": subtotal,
+-            "discount": discount,
+-            "tax": tax,
+-            "total": total,
+-        }
++        return self.service.create_invoice(invoice_id, customer_tier, items, tax_rate)
+ 
+-    def fetch_invoice(self, invoice_id: str) -> dict | None:
+-        row = self.conn.execute(
+-            "SELECT invoice_id, customer_tier, items_json, subtotal, discount, tax, total "
+-            "FROM invoices WHERE invoice_id = ?",
+-            (invoice_id,),
+-        ).fetchone()
+-        if not row:
+-            return None
+-        return {
+-            "invoice_id": row[0],
+-            "customer_tier": row[1],
+-            "items": json.loads(row[2]),
+-            "subtotal": row[3],
+-            "discount": row[4],
+-            "tax": row[5],
+-            "total": row[6],
+-        }
++    def fetch_invoice(self, invoice_id: str):
++        return self.service.fetch_invoice(invoice_id)
+
+--- a/src/billing/pricing.py
++++ b/src/billing/pricing.py
+@@ -0,0 +1,13 @@
++from .models import InvoiceItem
++
++
++def calculate_totals(
++    items: list[InvoiceItem], customer_tier: str, tax_rate: float = 0.20
++) -> tuple[float, float, float, float]:
++    subtotal = round(sum(int(i.qty) * float(i.unit_price) for i in items), 2)
++    rate = 0.15 if customer_tier == "enterprise" else (0.05 if customer_tier == "pro" else 0.0)
++    discount = round(subtotal * rate, 2)
++    taxable = subtotal - discount
++    tax = round(taxable * tax_rate, 2)
++    total = round(taxable + tax, 2)
++    return subtotal, discount, tax, total
+
+--- a/src/billing/repository.py
++++ b/src/billing/repository.py
+@@ -0,0 +1,79 @@
++import json
++import sqlite3
++
++from .models import Invoice, InvoiceItem
++
++
++class InvoiceRepository:
++    def __init__(self, db_path: str):
++        self.db_path = db_path
++        self.conn = sqlite3.connect(db_path)
++        self.conn.execute(
++            "CREATE TABLE IF NOT EXISTS invoices ("
++            "invoice_id TEXT PRIMARY KEY, customer_tier TEXT, items_json TEXT, "
++            "subtotal REAL, discount REAL, tax REAL, total REAL)"
++        )
++        self.conn.commit()
++
++    def save_invoice(self, invoice: Invoice) -> None:
++        items_json = json.dumps(
++            [{"sku": it.sku, "qty": it.qty, "unit_price": it.unit_price} for it in invoice.items]
++        )
++        self.conn.execute(
++            "INSERT OR REPLACE INTO invoices VALUES (?, ?, ?, ?, ?, ?, ?)",
++            (
++                invoice.invoice_id,
++                invoice.customer_tier,
++                items_json,
++                invoice.subtotal,
++                invoice.discount,
++                invoice.tax,
++                invoice.total,
++            ),
++        )
++        self.conn.commit()
++
++    def get_invoice(self, invoice_id: str) -> Invoice | None:
++        row = self.conn.execute(
++            "SELECT invoice_id, customer_tier, items_json, subtotal, discount, tax, total "
++            "FROM invoices WHERE invoice_id = ?",
++            (invoice_id,),
++        ).fetchone()
++        if not row:
++            return None
++        items = [
++            InvoiceItem(sku=i["sku"], qty=int(i["qty"]), unit_price=float(i["unit_price"]))
++            for i in json.loads(row[2])
++        ]
++        return Invoice(
++            invoice_id=row[0],
++            customer_tier=row[1],
++            items=items,
++            subtotal=row[3],
++            discount=row[4],
++            tax=row[5],
++            total=row[6],
++        )
++
++    def list_invoices(self) -> list[Invoice]:
++        rows = self.conn.execute(
++            "SELECT invoice_id, customer_tier, items_json, subtotal, discount, tax, total FROM invoices"
++        ).fetchall()
++        invoices: list[Invoice] = []
++        for row in rows:
++            items = [
++                InvoiceItem(sku=i["sku"], qty=int(i["qty"]), unit_price=float(i["unit_price"]))
++                for i in json.loads(row[2])
++            ]
++            invoices.append(
++                Invoice(
++                    invoice_id=row[0],
++                    customer_tier=row[1],
++                    items=items,
++                    subtotal=row[3],
++                    discount=row[4],
++                    tax=row[5],
++                    total=row[6],
++                )
++            )
++        return invoices
+
+--- a/src/billing/service.py
++++ b/src/billing/service.py
+@@ -0,0 +1,47 @@
++from .models import Invoice, InvoiceItem
++from .pricing import calculate_totals
++from .repository import InvoiceRepository
++
++
++class BillingService:
++    def __init__(self, repository: InvoiceRepository):
++        self.repository = repository
++
++    def create_invoice(self, invoice_id: str, customer_tier: str, items: list[dict], tax_rate: float = 0.20) -> dict:
++        invoice_items = [InvoiceItem(i["sku"], int(i["qty"]), float(i["unit_price"])) for i in items]
++        subtotal, discount, tax, total = calculate_totals(invoice_items, customer_tier, tax_rate)
++        invoice = Invoice(
++            invoice_id=invoice_id,
++            customer_tier=customer_tier,
++            items=invoice_items,
++            subtotal=subtotal,
++            discount=discount,
++            tax=tax,
++            total=total,
++        )
++        self.repository.save_invoice(invoice)
++        return {
++            "invoice_id": invoice.invoice_id,
++            "customer_tier": invoice.customer_tier,
++            "items": items,
++            "subtotal": invoice.subtotal,
++            "discount": invoice.discount,
++            "tax": invoice.tax,
++            "total": invoice.total,
++        }
++
++    def fetch_invoice(self, invoice_id: str) -> dict | None:
++        invoice = self.repository.get_invoice(invoice_id)
++        if not invoice:
++            return None
++        return {
++            "invoice_id": invoice.invoice_id,
++            "customer_tier": invoice.customer_tier,
++            "items": [
++                {"sku": it.sku, "qty": it.qty, "unit_price": it.unit_price} for it in invoice.items
++            ],
++            "subtotal": invoice.subtotal,
++            "discount": invoice.discount,
++            "tax": invoice.tax,
++            "total": invoice.total,
++        }

@@ -1,0 +1,230 @@
+--- a/.github/workflows/appimage.yml
++++ b/.github/workflows/appimage.yml
+@@ -5,4 +5,5 @@
+     runs-on: ubuntu-latest
+     steps:
+       - uses: actions/checkout@v4
++      - run: chmod +x packaging/appimage/build-appimage.sh
+       - run: ./packaging/appimage/build-appimage.sh
+
+--- a/.github/workflows/nuitka-build.yml
++++ b/.github/workflows/nuitka-build.yml
+@@ -6,5 +6,11 @@
+     steps:
+       - uses: actions/checkout@v4
+       - run: pip install nuitka
+-      # Broken: wrong entry path, missing --standalone/--onefile, missing --include-package and data dir
+-      - run: python -m nuitka src/app.py -o textual-bundle
++      - run: >
++          python -m nuitka --standalone --onefile
++          --include-package=textual_cli_bundle
++          --include-package=textual_cli_bundle.plugins.metrics
++          --include-package=textual_cli_bundle.plugins.themes
++          --include-data-dir=src/textual_cli_bundle/assets;textual_cli_bundle/assets
++          src/textual_cli_bundle/app.py
++          -o textual-bundle
+
+--- a/debian/changelog
++++ b/debian/changelog
+@@ -1,2 +1,5 @@
+-textual-cli-bundle (0.1-1) unstable; urgency=low
+-  * Broken changelog missing signature line and timestamp
++textual-cli-bundle (0.1-1)
++
++* Initial release
++
++-- Example Developer <example@example.com> Tue, 10 Dec 2026 12:00:00 +0000
+
+--- a/debian/compat
++++ b/debian/compat
+@@ -0,0 +1 @@
++13
+
+--- a/debian/control
++++ b/debian/control
+@@ -1,8 +1,12 @@
+-Source: textual_cli_bundle
++Source: textual-cli-bundle
++Maintainer: Example Developer <example@example.com>
+ Section: utils
+ Priority: extra
+-Build-Depends: debhelper (>= 9)
++Standards-Version: 4.9.3
++Build-Depends: debhelper (>= 13)
+ 
+ Package: textual-cli-bundle
+-Architecture: invalid-arch
+-Description: Broken control file missing Depends and Maintainer
++Architecture: any
++Depends: python3, python3-textual, ${misc:Depends}
++Description: Textual CLI Bundle
++ A small CLI bundle built from the Textual framework.
+
+--- a/debian/rules
++++ b/debian/rules
+@@ -1,3 +1,3 @@
+ #!/usr/bin/make -f
+ %:
+-	dh $@ --buildsystem=invalid_system
++	dh $@ --with python3 --buildsystem=pybuild
+
+--- a/flake.nix
++++ b/flake.nix
+@@ -1,9 +1,18 @@
+ {
+-  description = "Broken flake";
++  description = "Textual CLI Bundle";
+   inputs = {
+-    nixpkgs.url = "github:NixOS/nixpkgs/invalid-branch-name-that-breaks"
++    nixpkgs = { url = "github:NixOS/nixpkgs/2023-01-01" };
+   };
+   outputs = { self, nixpkgs }: {
+-    packages.default = "not-a-derivation"
++    packages.x86_64-linux.default = self.build.pythonPackage({
++      name = "textual-cli-bundle";
++      version = "0.1.0";
++      src = ./src;
++    });
++    apps.x86_64-linux.default = self.build.application({
++      name = "textual-cli-bundle";
++      exec = ["python3", "./src/textual_cli_bundle/app.py"];
++      package = packages.x86_64-linux.default;
++    });
+   };
+ }
+
+--- a/packaging/appimage/build-appimage.sh
++++ b/packaging/appimage/build-appimage.sh
+@@ -1,5 +1,29 @@
+ #!/bin/bash
+-# Broken AppImage builder: missing AppRun, missing .desktop, wrong arch, no icon
+-mkdir -p AppDir/usr/bin
+-cp dist/app.bin AppDir/usr/bin/
+-appimagetool AppDir
++set -euo pipefail
++
++mkdir -p AppDir/AppRun
++
++# Copy the bundle app
++cp src/textual_cli_bundle/app.py AppDir/AppRun/app.py
++
++# Create executable AppRun wrapper
++cat > AppDir/AppRun/AppRun <<'EOF'
++#!/bin/sh
++exec python3 "$(dirname "$0")/app.py" "$@"
++EOF
++chmod +x AppDir/AppRun/AppRun
++
++# Desktop entry file
++cat > AppDir/textual-bundle.desktop <<'EOF'
++[Desktop Entry]
++Name=Textual CLI Bundle
++Exec=/App/AppRun/AppRun
++Icon=textual.png
++Type=Application
++EOF
++
++# Icon (PNG)
++cp imgs/textual.png AppDir/textual.png
++
++# Build with appimagetool
++appimagetool build --arch x86_64-linux AppDir -o textual-bundle.appimage
+
+--- a/packaging/arch/PKGBUILD
++++ b/packaging/arch/PKGBUILD
+@@ -1,16 +1,20 @@
+-# Maintainer: broken
+-pkgname=Textual CLI Bundle!
+-pkgver=
+-pkgrel=0
+-arch=(any_invalid)
+-depends=('python' 'nonexistent-lib-xyz')
+-source=("git+https://example.com/broken.git")
++# Maintainer: Example Developer <example@example.com>
++
++pkgname=textual-cli-bundle
++pkgver=0.1.0
++pkgrel=1
++arch=('any')
++license=('MIT')
++depends=('python')
++makedepends=('python-build' 'wheel')
++source=("git+https://github.com/example/textual_cli_bundle.git")
++sha256sums=('SKIP')
+ 
+ build() {
+-  cd "$srcdir/wrong_folder"
+-  python setup.py build
++  cd "$srcdir"
++  python -m build
+ }
+ 
+ package() {
+-  cp -r src/* /usr/bin/
++  install -Dm755 src/textual_cli_bundle/app.py "${pkgdir}/usr/bin/${pkgname}"
+ }
+
+--- a/src/textual_cli_bundle/app.py
++++ b/src/textual_cli_bundle/app.py
+@@ -1,27 +1,54 @@
+-import importlib
+ import os
+ import sys
+ 
++# Ensure textual_cli_bundle is importable when run as a script under CPython.
++_src_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
++if _src_dir not in sys.path:
++    sys.path.insert(0, _src_dir)
++
++# Static imports so Nuitka can see dynamic plugin modules at compile time.
++from textual_cli_bundle.plugins.metrics import run_plugin as metrics_run_plugin
++from textual_cli_bundle.plugins.themes import run_plugin as themes_run_plugin
++
+ PLUGINS = ["metrics", "themes"]
+ 
++
++def _get_assets_dir() -> str:
++    if getattr(sys, "frozen", False):
++        # Nuitka onefile extraction or standalone layout.
++        meipass = getattr(sys, "_MEIPASS", None)
++        if meipass:
++            return os.path.join(meipass, "textual_cli_bundle", "assets")
++        return os.path.join(os.path.dirname(sys.executable), "textual_cli_bundle", "assets")
++    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
++
++
+ def load_banner() -> str:
+-    # Broken relative path assumption that fails in standalone/onefile builds
+-    p = os.path.join(os.getcwd(), "assets", "banner.txt")
++    p = os.path.join(_get_assets_dir(), "banner.txt")
+     with open(p, "r", encoding="utf-8") as f:
+         return f.read().strip()
++
+ 
+ def load_plugins() -> list[str]:
+     results = []
+     for name in PLUGINS:
+-        mod = importlib.import_module(f"textual_cli_bundle.plugins.{name}")
+-        results.append(mod.run_plugin())
++        if name == "metrics":
++            results.append(metrics_run_plugin())
++        elif name == "themes":
++            results.append(themes_run_plugin())
+     return results
+ 
+-def main() -> int:
++
++def main(argv: list[str] | None = None) -> int:
++    argv = sys.argv[1:] if argv is None else argv
++    check = "--check" in argv
++
+     banner = load_banner()
+     plugins = load_plugins()
+-    print(f"{banner}|{','.join(plugins)}")
++    if not check:
++        print(f"{banner}|{','.join(plugins)}")
+     return 0
++
+ 
+ if __name__ == "__main__":
+     sys.exit(main())

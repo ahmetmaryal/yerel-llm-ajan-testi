@@ -1,0 +1,102 @@
+--- a/repro.py
++++ b/repro.py
+@@ -0,0 +1,44 @@
++import threading
++import time
++from app.ledger import WebhookLedger
++import tempfile
++import os
++
++def reproduce():
++    with tempfile.TemporaryDirectory() as tmpdir:
++        db_path = os.path.join(tmpdir, "test.db")
++        ledger = WebhookLedger(db_path)
++        account_id = "ACC-1"
++        initial_balance = 500.0
++        charge_amount = 120.0
++        event_id = "EVT-DUP"
++
++        ledger.create_account(account_id, initial_balance)
++
++        def call_process():
++            try:
++                res = ledger.process_charge_webhook(event_id, account_id, charge_amount)
++                print(f"Result: {res}")
++            except Exception as e:
++                print(f"Error: {e}")
++
++        threads = []
++        for i in range(2):
++            t = threading.Thread(target=call_process)
++            threads.append(t)
++            t.start()
++
++        for t in threads:
++            t.join()
++
++        final_balance = ledger.get_balance(account_id)
++        print(f"Final balance: {final_balance}")
++        expected_balance = initial_balance - charge_amount
++        if abs(final_balance - expected_balance) < 1e-6:
++            print("SUCCESS: Balance is correct")
++        else:
++            print(f"FAILURE: Balance is {final_balance}, expected {expected_balance}")
++            exit(1)
++
++if __name__ == "__main__":
++    reproduce()
+
+--- a/repro_heavy.py
++++ b/repro_heavy.py
+@@ -0,0 +1,51 @@
++import threading
++import time
++from app.ledger import WebhookLedger
++import tempfile
++import os
++
++def reproduce():
++    with tempfile.TemporaryDirectory() as tmpdir:
++        db_path = os.path.join(tmpdir, "test.db")
++        ledger = WebhookLedger(db_path)
++        account_id = "ACC-1"
++        initial_balance = 500.0
++        charge_amount = 60.0 # $60 charge. Two charges should leave 380.
++        event_id = "EVT-DUP"
++
++        ledger.create_account(account_id, initial_balance)
++
++        results = []
++        errors = []
++
++        def call_process():
++            try:
++                res = ledger.process_charge_webhook(event_id, account_id, charge_amount)
++                results.append(res)
++            except Exception as e:
++                errors.append(e)
++
++        threads = []
++        for i in range(10): # Try 10 concurrent requests with the same event_id
++            t = threading.Thread(target=call_process)
++            threads.append(t)
++            t.start()
++
++        for t in threads:
++            t.join()
++
++        print(f"Results: {results}")
++        print(f"Errors count: {len(errors)}")
++        print(f"Errors sample: {errors[:3] if errors else 'None'}")
++        
++        final_balance = ledger.get_balance(account_id)
++        print(f"Final balance: {final_balance}")
++        expected_balance = initial_balance - charge_amount
++        if abs(final_balance - expected_balance) < 1e-6:
++            print("SUCCESS: Balance is correct")
++        else:
++            print(f"FAILURE: Balance is {final_balance}, expected {expected_balance}")
++            exit(1)
++
++if __name__ == "__main__":
++    reproduce()

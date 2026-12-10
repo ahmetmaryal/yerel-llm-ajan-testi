@@ -1,0 +1,169 @@
+--- a/pydantic_ai_slim/pydantic_ai/durable_exec/_toolset.py
++++ b/pydantic_ai_slim/pydantic_ai/durable_exec/_toolset.py
+@@ -518,7 +518,7 @@
+ 
+ 
+ @dataclass
+-class _ToolReturnWithRawContent(_RecordsContentFiles):
++class _ToolReturnWithRawContent(_RecordsContentFiles, _CarriesSideEffects):
+     # Emitted only for a `ToolReturn` whose `content` holds an item that isn't `UserContent`. Loading
+     # `ToolReturn.content` validates each item as `UserContent`, which would turn a dict shaped like a file
+     # part into that part; this keeps such items as the tool returned them, so the run sees the same
+
+--- a/repro_bug.py
++++ b/repro_bug.py
+@@ -0,0 +1,59 @@
++import asyncio
++from dataclasses import dataclass, field, replace
++from typing import Any, Literal
++from pydantic import BaseModel
++
++# Mocking the necessary parts of Pydantic AI for reproduction
++@dataclass(frozen=True)
++class RecordedSideEffects:
++    emitted: list[Any] = field(default_factory=list)
++    enqueued: list[Any] = field(default_factory=list)
++
++@dataclass(frozen=True)
++class _RecordsContentFiles:
++    pass
++
++@dataclass(frozen=True, kw_only=True)
++class _CarriesSideEffects:
++    side_effects: RecordedSideEffects = field(default=None)
++
++@dataclass(frozen=True, kw_only=True)
++class _ToolReturnWithRawContentResult:
++    return_value: Any
++    content: list[Any]
++    metadata: Any = None
++    tools: list[str] | None = None
++
++@dataclass(frozen=True, kw_only=True)
++class _ToolReturnWithRawContent(_RecordsContentFiles, _CarriesSideEffects):
++    result: _ToolReturnWithRawContentResult
++    kind: Literal['tool_return_with_raw_content'] = 'tool_return_with_raw_content'
++
++# The problematic function
++async def record_tool_call_result(coro, replace_func):
++    # This is a simplified version of what happens in the real code
++    # We assume recording_unit_side_effects() gives us an effects object
++    effects = RecordedSideEffects(emitted=[1])
++    result = await coro
++    return replace_func(result, side_effects=effects) if effects else result
++
++async def dummy_coro():
++    return _ToolReturnWithRawContent(
++        result=_ToolReturnWithRawContentResult(
++            return_value="hello",
++            content=[{"raw": "data"}] # non-UserContent item
++        )
++    )
++
++if __name__ == "__main__":
++    import dataclasses
++    async def main():
++        try:
++            await record_tool_call_result(dummy_coro(), dataclasses.replace)
++            print("Passed")
++        except TypeError as e:
++            print(f"Caught expected error: {e}")
++        except Exception as e:
++            print(f"Caught unexpected error: {type(e).__name__}: {e}")
++
++    asyncio.run(main())
+
+--- a/tests/durable_exec/repro_test.py
++++ b/tests/durable_exec/repro_test.py
+@@ -0,0 +1,91 @@
++import asyncio
++import pytest
++from dataclasses import dataclass, field, replace
++from typing import Any, Literal, Annotated
++from pydantic import Discriminator, Tag
++
++# Re-implementing minimal necessary parts of Pydantic AI for testing the fix
++@dataclass(frozen=True)
++class RecordedSideEffects:
++    emitted: list[Any] = field(default_factory=list)
++    enqueued: list[Any] = field(default_factory=list)
++
++@dataclass(frozen=True)
++class _RecordsContentFiles:
++    pass
++
++@dataclass(frozen=True, kw_only=True)
++class _CarriesSideEffects:
++    side_effects: RecordedSideEffects = field(default=None)
++
++@dataclass(frozen=True, kw_only=True)
++class _ToolReturnWithRawContentResult:
++    return_value: Any
++    content: list[Any]
++    metadata: Any = None
++    tools: list[str] | None = None
++
++@dataclass(frozen=True, kw_only=True)
++class _ToolReturnWithRawContent(_RecordsContentFiles):
++    result: _ToolReturnWithRawContentResult
++    kind: Literal['tool_return_with_raw_content'] = 'tool_return_with_raw_content'
++
++@dataclass(frozen=True, kw_only=True)
++class _ToolReturn(_RecordsContentFiles, _CarriesSideEffects):
++    result: Any
++    kind: Literal['tool_return'] = 'tool_return'
++
++# Simplified versions of the problematic functions from pydantic_ai_slim/pydantic_ai/durable_exec/_toolset.py
++async def wrap_tool_call_result(coro, is_raw=False):
++    if is_raw:
++        return _ToolReturnWithRawContent(
++            result=_ToolReturnWithRawContentResult(
++                return_value="ok",
++                content=[{"not": "user_content"}],
++            )
++        )
++    return _ToolReturn(result="ok")
++
++async def record_tool_call_result(coro, is_raw=False):
++    with RecordingSideEffectsContext() as effects:
++        result = await wrap_tool_call_result(coro, is_raw=is_raw)
++    return replace(result, side_effects=effects.side_effects) if effects.side_effects else result
++
++class RecordingSideEffectsContext:
++    def __init__(self):
++        self.side_effects = None
++    def __enter__(self):
++        self.side_effects = RecordedSideEffects(emitted=[1])
++        return self
++
++    def __exit__(self, *args):
++        pass
++
++@dataclass(frozen=True)
++class RecordingSideEffectsContextContainer:
++    side_effects: RecordedSideEffects
++
++async def record_tool_call_result_with_context(coro, is_raw=False):
++    # Simulate the context manager behavior properly
++    side_effects = RecordedSideEffects(emitted=[1])
++    result = await wrap_tool_call_result(coro, is_raw=is_raw)
++    try:
++        return replace(result, side_effects=side_effects) if side_effects else result
++    except TypeError as e:
++        raise e
++
++@pytest.mark.asyncio
++async def test_repro_bug():
++    # This should fail before the fix and pass after the fix
++    await record_tool_call_result_with_context(None, is_raw=True)
++
++if __name__ == "__main__":
++    import asyncio
++    print("Running reproduction...")
++    try:
++        asyncio.run(test_repro_bug())
++        print("SUCCESS")
++    except TypeError as e:
++        print(f"FAILED with TypeError: {e}")
++    except Exception as e:
++        print(f"FAILED with unexpected error: {type(e).__name__}: {e}")

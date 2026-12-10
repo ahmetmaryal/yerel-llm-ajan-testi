@@ -1,0 +1,296 @@
+--- a/taskctl.py
++++ b/taskctl.py
+@@ -0,0 +1,293 @@
++#!/usr/bin/env python3
++"""taskctl.py - a standalone task management CLI tool using only the standard library."""
++
++import argparse
++import json
++import sqlite3
++import sys
++from datetime import datetime
++
++
++DB_DEFAULT = "./tasks.db"
++DATE_FORMAT = "%Y-%m-%d"
++
++
++def init_db(db_path):
++    conn = sqlite3.connect(db_path)
++    cur = conn.cursor()
++    cur.execute("""
++        CREATE TABLE IF NOT EXISTS tasks (
++            id INTEGER PRIMARY KEY AUTOINCREMENT,
++            title TEXT NOT NULL,
++            priority INTEGER NOT NULL DEFAULT 3,
++            status TEXT NOT NULL DEFAULT 'open',
++            due_date TEXT,
++            tags TEXT,
++            depends_on TEXT
++        )
++    """)
++    conn.commit()
++    return conn
++
++
++def validate_date(s):
++    try:
++        datetime.strptime(s, DATE_FORMAT)
++    except ValueError:
++        print(f"error: invalid date format '{s}', expected YYYY-MM-DD", file=sys.stderr)
++        sys.exit(1)
++    return s
++
++
++def parse_int_list(s):
++    """Parse a comma-separated string into a sorted list of ints."""
++    result = []
++    for part in s.split(","):
++        part = part.strip()
++        if not part:
++            continue
++        try:
++            result.append(int(part))
++        except ValueError:
++            print(f"error: invalid integer '{part}'", file=sys.stderr)
++            sys.exit(1)
++    return sorted(result)
++
++
++def cmd_add(conn, args):
++    priority = args.priority if args.priority is not None else 3
++    if not (1 <= priority <= 5):
++        print("error: priority must be between 1 and 5", file=sys.stderr)
++        sys.exit(1)
++
++    due_date = None
++    if args.due:
++        validate_date(args.due)
++        due_date = args.due
++
++    tags_list = []
++    if args.tags:
++        tags_list = sorted(set(t.strip() for t in args.tags.split(",") if t.strip()))
++
++    depends_on = []
++    if args.depends_on:
++        depends_on = parse_int_list(args.depends_on)
++        cur = conn.cursor()
++        for dep_id in depends_on:
++            cur.execute("SELECT id FROM tasks WHERE id=?", (dep_id,))
++            if not cur.fetchone():
++                print(f"error: dependency {dep_id} does not exist", file=sys.stderr)
++                sys.exit(1)
++
++    tags_json = json.dumps(tags_list)
++    depends_on_json = json.dumps(depends_on)
++
++    cur = conn.cursor()
++    cur.execute("""
++        INSERT INTO tasks (title, priority, status, due_date, tags, depends_on)
++        VALUES (?, ?, 'open', ?, ?, ?)
++    """, (args.title, priority, due_date, tags_json, depends_on_json))
++    conn.commit()
++    print(f"CREATED:{cur.lastrowid}")
++    sys.exit(0)
++
++
++def cmd_done(conn, args):
++    task_id = args.id
++    cur = conn.cursor()
++    cur.execute("SELECT id, status, depends_on FROM tasks WHERE id=?", (task_id,))
++    row = cur.fetchone()
++    if not row:
++        print(f"error: task {task_id} does not exist", file=sys.stderr)
++        sys.exit(1)
++
++    _, status, depends_on_json = row
++    if status == "done":
++        print(f"DONE:{task_id}")
++        sys.exit(0)
++
++    depends_on = json.loads(depends_on_json or "[]")
++    for dep_id in depends_on:
++        cur.execute("SELECT status FROM tasks WHERE id=?", (dep_id,))
++        drow = cur.fetchone()
++        if not drow or drow[0] != "done":
++            print(f"error: task {task_id} has incomplete dependency {dep_id}", file=sys.stderr)
++            sys.exit(1)
++
++    cur.execute("UPDATE tasks SET status='done' WHERE id=?", (task_id,))
++    conn.commit()
++    print(f"DONE:{task_id}")
++    sys.exit(0)
++
++
++def row_to_dict(row):
++    tid, title, priority, status, due_date, tags_json, depends_on_json = row
++    return {
++        "id": tid,
++        "title": title,
++        "priority": priority,
++        "status": status,
++        "due_date": due_date,
++        "tags": sorted(json.loads(tags_json or "[]")),
++        "depends_on": sorted(json.loads(depends_on_json or "[]")),
++    }
++
++
++def cmd_list(conn, args):
++    status_filter = args.status if args.status else "open"
++    if status_filter not in ("open", "done", "all"):
++        print(f"error: invalid status '{status_filter}', expected open|done|all", file=sys.stderr)
++        sys.exit(1)
++
++    overdue_as_of = None
++    if args.overdue_as_of:
++        validate_date(args.overdue_as_of)
++        overdue_as_of = datetime.strptime(args.overdue_as_of, DATE_FORMAT).date()
++
++    cur = conn.cursor()
++    conditions = []
++    params = []
++    if status_filter != "all":
++        conditions.append("status=?")
++        params.append(status_filter)
++
++    sql = "SELECT id, title, priority, status, due_date, tags, depends_on FROM tasks"
++    if conditions:
++        sql += " WHERE " + " AND ".join(conditions)
++
++    rows = cur.execute(sql, params).fetchall()
++
++    results = []
++    for row in rows:
++        d = row_to_dict(row)
++
++        if args.tag:
++            if args.tag not in d["tags"]:
++                continue
++
++        if overdue_as_of is not None:
++            if not d["due_date"]:
++                continue  # no due date -> cannot be overdue
++            due_dt = datetime.strptime(d["due_date"], DATE_FORMAT).date()
++            if not (due_dt < overdue_as_of):
++                continue
++
++        results.append(d)
++
++    def sort_key(r):
++        if r["due_date"]:
++            due_key = (0, r["due_date"])
++        else:
++            due_key = (1, "")
++        return (r["priority"], due_key, r["id"])
++
++    results.sort(key=sort_key)
++
++    if args.json:
++        print(json.dumps(results))
++    else:
++        for r in results:
++            due_disp = r["due_date"] if r["due_date"] else "-"
++            tags_disp = ",".join(r["tags"]) if r["tags"] else "-"
++            print(f"[{r['id']}] {r['title']} | priority={r['priority']} | status={r['status']} | due={due_disp} | tags={tags_disp}")
++    sys.exit(0)
++
++
++def cmd_plan(conn, args):
++    cur = conn.cursor()
++    rows = cur.execute("SELECT id, priority FROM tasks WHERE status='open'").fetchall()
++
++    open_ids = {r[0] for r in rows}
++    adj = {tid: [] for tid in open_ids}  # dep -> [tasks that depend on dep]
++    in_degree = {tid: 0 for tid in open_ids}
++
++    for tid, _ in rows:
++        cur.execute("SELECT depends_on FROM tasks WHERE id=?", (tid,))
++        depends_on = json.loads(cur.fetchone()[0] or "[]")
++        for dep_id in depends_on:
++            if dep_id in open_ids:
++                adj[dep_id].append(tid)
++                in_degree[tid] += 1
++
++    import heapq
++
++    heap = []
++    for tid in open_ids:
++        if in_degree[tid] == 0:
++            # tie-break by priority ASC, id ASC
++            cur.execute("SELECT priority FROM tasks WHERE id=?", (tid,))
++            prio = cur.fetchone()[0]
++            heapq.heappush(heap, (prio, tid))
++
++    order = []
++    while heap:
++        _, tid = heapq.heappop(heap)
++        order.append(tid)
++        for nxt in adj[tid]:
++            in_degree[nxt] -= 1
++            if in_degree[nxt] == 0:
++                cur.execute("SELECT priority FROM tasks WHERE id=?", (nxt,))
++                prio = cur.fetchone()[0]
++                heapq.heappush(heap, (prio, nxt))
++
++    if len(order) != len(open_ids):
++        print("error: dependency cycle detected among open tasks", file=sys.stderr)
++        sys.exit(1)
++
++    print(json.dumps({"order": order}))
++    sys.exit(0)
++
++
++def build_parser():
++    p = argparse.ArgumentParser(prog="taskctl.py", description="Task management CLI tool.")
++    p.add_argument("--db", default=DB_DEFAULT, help="Path to SQLite database (default: ./tasks.db)")
++
++    sub = p.add_subparsers(dest="command")
++
++    # add
++    p_add = sub.add_parser("add", help="Add a new task")
++    p_add.add_argument("title")
++    p_add.add_argument("--priority", type=int, default=3)
++    p_add.add_argument("--due")
++    p_add.add_argument("--tags")
++    p_add.add_argument("--depends-on")
++
++    # done
++    p_done = sub.add_parser("done", help="Mark a task as done")
++    p_done.add_argument("id", type=int)
++
++    # list
++    p_list = sub.add_parser("list", help="List tasks")
++    p_list.add_argument("--status", choices=["open", "done", "all"], default="open")
++    p_list.add_argument("--tag")
++    p_list.add_argument("--overdue-as-of")
++    p_list.add_argument("--json", action="store_true")
++
++    # plan
++    p_plan = sub.add_parser("plan", help="Compute topological execution order for open tasks")
++
++    return p
++
++
++def main():
++    parser = build_parser()
++    args = parser.parse_args()
++
++    if not args.command:
++        parser.print_help(sys.stderr)
++        sys.exit(1)
++
++    conn = init_db(args.db)
++
++    if args.command == "add":
++        cmd_add(conn, args)
++    elif args.command == "done":
++        cmd_done(conn, args)
++    elif args.command == "list":
++        cmd_list(conn, args)
++    elif args.command == "plan":
++        cmd_plan(conn, args)
++
++
++if __name__ == "__main__":
++    main()

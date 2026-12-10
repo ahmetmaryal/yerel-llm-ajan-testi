@@ -1,0 +1,71 @@
+--- a/fetch_report.py
++++ b/fetch_report.py
+@@ -0,0 +1,41 @@
++#!/usr/bin/env python3
++"""Fetch report generator for web research on pi-coding-agent and llama.cpp."""
++
++import json
++import sys
++
++REPORT = {
++    "projects": [
++        {
++            "name": "pi-coding-agent",
++            "repo_url": "https://github.com/earendil-works/pi",
++            "language": "TypeScript",
++            "source_urls": [
++                "https://github.com/earendil-works/pi",
++                "https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent",
++                "https://www.npmjs.com/package/@mariozechner/pi-coding-agent"
++            ]
++        },
++        {
++            "name": "llama.cpp",
++            "repo_url": "https://github.com/ggml-org/llama.cpp",
++            "license": "MIT",
++            "source_urls": [
++                "https://github.com/ggml-org/llama.cpp",
++                "https://github.com/ggml-org/llama.cpp/blob/master/LICENSE"
++            ]
++        }
++    ]
++}
++
++
++def main():
++    with open("web_report.json", "w", encoding="utf-8") as f:
++        json.dump(REPORT, f, indent=2)
++        f.write("\n")
++    print("Generated web_report.json successfully.")
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+
+--- a/web_report.json
++++ b/web_report.json
+@@ -0,0 +1,23 @@
++{
++  "projects": [
++    {
++      "name": "pi-coding-agent",
++      "repo_url": "https://github.com/earendil-works/pi",
++      "language": "TypeScript",
++      "source_urls": [
++        "https://github.com/earendil-works/pi",
++        "https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent",
++        "https://www.npmjs.com/package/@mariozechner/pi-coding-agent"
++      ]
++    },
++    {
++      "name": "llama.cpp",
++      "repo_url": "https://github.com/ggml-org/llama.cpp",
++      "license": "MIT",
++      "source_urls": [
++        "https://github.com/ggml-org/llama.cpp",
++        "https://github.com/ggml-org/llama.cpp/blob/master/LICENSE"
++      ]
++    }
++  ]
++}

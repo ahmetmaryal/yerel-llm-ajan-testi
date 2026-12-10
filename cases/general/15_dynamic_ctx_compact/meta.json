@@ -1,0 +1,16 @@
+{
+  "id": "15_dynamic_ctx_compact",
+  "category": "dynamic_context_compaction",
+  "timeout_s": 1200,
+  "expected_context_tier": "dynamic",
+  "required_tools": [
+    "find",
+    "grep",
+    "read",
+    "write",
+    "bash"
+  ],
+  "max_score": 100,
+  "suite": "general",
+  "weight": 3.0
+}

@@ -1,0 +1,116 @@
+{
+  "case_id": "01_detail_code",
+  "run_index": 3,
+  "category": "detail_coding",
+  "expected_context_tier": "8k",
+  "elapsed_s": 600.05,
+  "agent_rc": 124,
+  "score": 100,
+  "passed": true,
+  "telemetry": {
+    "input_tokens": 103420,
+    "output_tokens": 28474,
+    "cache_read_tokens": 3035159,
+    "cache_write_tokens": 0,
+    "total_tokens": 3167053,
+    "compaction_count": 0,
+    "compaction_tokens_before": [],
+    "assistant_turns": 98,
+    "tool_calls_total": 98,
+    "tool_calls_by_name": {
+      "bash": 43,
+      "read": 35,
+      "grep \"replace(\" pydantic_ai_slim/pydantic_ai/durable_exec/_toolset.py<|\"|>}": 1,
+      "grep \"_ToolReturnWithRawContent\" pydantic_ai_slim/pydantic_ai/durable_exec/_toolset.py<|\"|>}": 1,
+      "grep \".replace(\" tests/durable_exec/test_durable_unit_side_effects.py<|\"|>}": 1,
+      "grep -n \"_CarriesSideEffects:\" pydantic_ai_slim/pydantic_ai/durable_exec/_toolset.py<|\"|>}": 1,
+      "write": 9,
+      "edit": 6,
+      "grep -n \"class _ToolReturnWithRawContent(_RecordsContentFiles):\" pydantic_ai_slim/pydantic_ai/durable_exec/_toolset.py<|\"|>}": 1
+    },
+    "tool_errors": 20,
+    "last_stop_reason": "toolUse",
+    "agent_error": null
+  },
+  "engine": {
+    "start_script": "/home/ahmet/ai/PolyStrata/terminal/run-gemma4-qat-ud-q4_k_xl-64k.sh",
+    "engine_config_path": "/home/ahmet/ai/PolyStrata/terminal/strata-gemma4-qat-ud-q4_k_xl-64k.json",
+    "model_path": "/home/ahmet/ai/PolyStrata-data/models/gemma4-QAT-UD-Q4_K_XL/gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf",
+    "draft_model_path": "/home/ahmet/ai/PolyStrata-data/models/gemma4-QAT-UD-Q4_K_XL/mtp-gemma-4-26B-A4B-it-Q8_0.gguf",
+    "max_context": "65536",
+    "kv_cache_quant": "int8",
+    "kv_whole": true,
+    "prompt_batch": "1024",
+    "expert_swaps": "0",
+    "defer_rank": "4",
+    "threads": "8",
+    "prompt_cache": "4",
+    "vram_reserve_mib": "512",
+    "backend": "hip",
+    "sampling": {
+      "temperature": 1.0,
+      "top_p": 0.95,
+      "top_k": 64,
+      "repeat_penalty": 1.1,
+      "presence_penalty": 0.4
+    },
+    "raw_args": [
+      "--model",
+      "/home/ahmet/ai/PolyStrata-data/models/gemma4-QAT-UD-Q4_K_XL/gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf",
+      "--max-context",
+      "65536",
+      "--expert-profile",
+      "/home/ahmet/ai/PolyStrata-data/packs/gemma4-qat-ud-q4_k_xl/expert-profile.txt",
+      "--draft-model",
+      "/home/ahmet/ai/PolyStrata-data/models/gemma4-QAT-UD-Q4_K_XL/mtp-gemma-4-26B-A4B-it-Q8_0.gguf",
+      "--kv",
+      "int8",
+      "--kv-whole",
+      "--prompt-batch",
+      "1024",
+      "--expert-swaps",
+      "0",
+      "--defer-rank",
+      "4",
+      "--threads",
+      "8",
+      "--conversation-cache-mib",
+      "0",
+      "--prompt-cache",
+      "4",
+      "--vram-reserve-mib",
+      "512"
+    ]
+  },
+  "harness": {
+    "harness": "pi-coding-agent",
+    "pi_command": [
+      "/usr/bin/pi"
+    ],
+    "pi_version": "0.73.1",
+    "harness_dir": "/home/ahmet/ai/local-agent-bench/configs/harness",
+    "compaction_config": {
+      "enabled": true,
+      "reserveTokens": 16384,
+      "keepRecentTokens": 4096
+    },
+    "extensions": [
+      "autonomous-guard.ts",
+      "local-tools.ts",
+      "output-guard.ts"
+    ],
+    "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "grep",
+      "find",
+      "ls",
+      "mcp_call",
+      "rea"
+    ]
+  },
+  "details": "......ss..................ssssssss...................................... [ 98%]\n.                                                                        [100%]\ncollection of 73 tests took 0.6s\nslowest test modules to collect: tests/durable_exec/test_dbos.py (0.39s), tests/durable_exec/test_durable_exec_compat.py (0.12s), tests/durable_exec/test_durable_unit_side_effects.py (0.07s)\nResults (2.22s):\n        63 passed\n        11 skipped\n         1 deselected",
+  "artifacts_dir": "/home/ahmet/ai/local-agent-bench/results/20261208_210801/gemma4-q4kxl-64k/01_detail_code/run_3"
+}

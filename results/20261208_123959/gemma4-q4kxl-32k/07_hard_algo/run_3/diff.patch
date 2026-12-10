@@ -1,0 +1,521 @@
+--- a/taskctl.py
++++ b/taskctl.py
+@@ -0,0 +1,370 @@
++import argparse
++import datetime
++import heapq
++import json
++import sqlite3
++import sys
++
++
++class TaskDB:
++    def __init__(self, db_path):
++        self.db_path = db_path
++        self._init_db()
++
++    def _get_conn(self):
++        return sqlite3.connect(self.db_path)
++
++    def _init_db(self):
++        with self._get_conn() as conn:
++            cursor = conn.cursor()
++            # Tasks table
++            cursor.execute("""
++                CREATE TABLE IF NOT EXISTS tasks (
++                    id INTEGER PRIMARY KEY AUTOINCREMENT,
++                    title TEXT NOT NULL,
++                    priority INTEGER DEFAULT 3,
++                    due_date TEXT,
++                    status TEXT DEFAULT 'open'
++                )
++            """)
++            # Tags table
++            cursor.execute("""
++                CREATE TABLE IF NOT EXISTS task_tags (
++                    task_id INTEGER,
++                    tag TEXT,
++                    FOREIGN KEY(task_id) REFERENCES tasks(id),
++                    UNIQUE(task_id, tag)
++                )
++            """)
++            # Dependencies table
++            cursor.execute("""
++                CREATE TABLE IF NOT EXISTS task_dependencies (
++                    task_id INTEGER,
++                    depends_on_id INTEGER,
++                    PRIMARY KEY (task_id, depends_on_id),
++                    FOREIGN KEY(task_id) REFERENCES tasks(id),
++                    FOREIGN KEY(depends_on_id) REFERENCES tasks(id)
++                )
++            """)
++            conn.commit()
++
++    def add_task(self, title, priority, due_date, tags, depends_on):
++        with self._get_conn() as conn:
++            cursor = conn.cursor()
++
++            # Insert task
++            cursor.execute(
++                "INSERT INTO tasks (title, priority, due_date) VALUES (?, ?, ?)",
++                (title, priority, due_date if due_date else None)
++            )
++            task_id = cursor.lastrowid
++
++            # Insert tags
++            if tags:
++                for tag in tags:
++                    tag_stripped = tag.strip()
++                    if tag_stripped:
++                        cursor.execute(
++                            "INSERT INTO task_tags (task_id, tag) VALUES (?, ?)",
++                            (task_id, tag_stripped)
++                        )
++
++            # Insert dependencies
++            if depends_on:
++                for dep_id in depends_on:
++                    try:
++                        dep_id = int(dep_id)
++                        cursor.execute("SELECT id FROM tasks WHERE id = ?", (dep_id,))
++                        if not cursor.fetchone():
++                            raise ValueError(f"Dependency ID {dep_id} does not exist.")
++                        cursor.execute(
++                            "INSERT INTO task_dependencies (task_id, depends_on_id) VALUES (?, ?)",
++                            (task_id, dep_id)
++                        )
++                    except ValueError as e:
++                        if "does not exist" in str(e):
++                            raise e
++                        else:
++                            raise ValueError("Dependency IDs must be integers.")
++
++            conn.commit()
++            return task_id
++
++    def mark_done(self, task_id):
++        with self._get_conn() as conn:
++            cursor = conn.cursor()
++
++            # Check existence and status
++            cursor.execute("SELECT id, status FROM tasks WHERE id = ?", (task_id,))
++            row = cursor.fetchone()
++            if not row:
++                raise ValueError(f"Task {task_id} does not exist.")
++            if row[1] != 'open':
++                # Requirement says "Refuse ... if <id> does not exist OR if any of its dependencies are not yet 'done'". 
++                # It doesn't explicitly say what to do if task is already done, but usually completing a completed task is fine or ignored.
++                # However, for strictness:
++                if row[1] == 'done':
++                    return # Already done
++
++            # Check dependencies
++            cursor.execute("""
++                SELECT td.depends_on_id 
++                FROM task_dependencies td
++                JOIN tasks t ON td.depends_on_id = t.id
++                WHERE td.task_id = ? AND t.status != 'done'
++            """, (task_id,))
++            unfinished_deps = cursor.fetchall()
++            if unfinished_deps:
++                raise ValueError("Cannot complete task: one or more dependencies are not done.")
++
++            cursor.execute("UPDATE tasks SET status = 'done' WHERE id = ?", (task_id,))
++            conn.commit()
++
++    def list_tasks(self, status='open', tag=None, overdue_as_of=None):
++        query = """
++            SELECT t.id, t.title, t.priority, t.status, t.due_date
++            FROM tasks t
++            """
++        params = []
++
++        # Filtering by tag via join (if needed)
++        if tag:
++            query += " JOIN task_tags tt ON t.id = tt.task_id"
++            query += " WHERE tt.tag = ?"
++            params.append(tag)
++            # Need to avoid duplicate rows if a task has the same tag multiple times (though UNIQUE constraint prevents this)
++            # But let's be safe with DISTINCT or similar if many tags were involved. For one tag, it is fine.
++
++        if status != 'all':
++            query += " AND t.status = ?"
++            params.append(status)
++
++        if overdue_as_of:
++            # If we already have a WHERE clause from the tag filter, append AND/OR correctly.
++            # Actually, it's easier to build parts and join them.
++            pass # See refactored logic below
++
++        # Let's use a better query construction approach.
++        return self._execute_list(status, tag, overdue_as_of)
++
++    def _execute_list(self, status, tag, overdue_as_of):
++        with self._get_conn() as conn:
++            cursor = conn.cursor()
++            conditions = []
++            params = []
++
++            if status != 'all':
++                conditions.append("t.status = ?")
++                params.append(status)
++
++            if tag:
++                # We need to join task_tags for this, so we change the base query slightly or use a subquery
++                # Subquery is cleaner here to avoid duplicate rows from joins.
++                conditions.append("t.id IN (SELECT task_id FROM task_tags WHERE tag = ?)")
++                params.append(tag)
++
++            if overdue_as_of:
++                conditions.append("t.due_date <= ?")
++                params.append(overdue_as_of)
++
++            query_str = "SELECT t.id, t.title, t.priority, t.status, t.due_date FROM tasks t"
++            if conditions:
++                query_str += " WHERE " + " AND ".join(conditions)
++
++            # Requirements say: Sort by priority ASC, due_date ASC (NULLs last), id ASC.
++            # SQLite handles NULLS LAST in ORDER BY naturally if we use ASC? 
++            # Actually, in SQLite DEFAULT is ASC NULLS FIRST. To get NULLS LAST for ASC:
++            # We can use `ORDER BY t.due_date IS NULL, t.due_date ASC`
++            query_str += " ORDER BY t.priority ASC, (t.due_date IS NULL), t.due_date ASC, t.id ASC"
++
++            cursor.execute(query_str, params)
++            rows = cursor.fetchall()
++
++            results = []
++            for r in rows:
++                task_id = r[0]
++                # Get tags for this task
++                cursor.execute("SELECT tag FROM task_tags WHERE task_id = ? ORDER BY tag", (task_id,))
++                tags = [row[0] for row in cursor.fetchall()]
++
++                # Get dependencies for this task
++                cursor.execute("SELECT depends_on_id FROM task_dependencies WHERE task_id = ?", (task_id,))
++                deps = sorted([row[0] for row in cursor.fetchall()])
++
++                results.append({
++                    "id": task_id,
++                    "title": r[1],
++                    "priority": r[2],
++                    "status": r[3],
++                    "due_date": r[4] if r[4] else None,
++                    "tags": tags,
++                    "depends_on": deps
++                })
++            return results
++
++    def plan(self):
++        with self._get_conn() as conn:
++            cursor = conn.cursor()
++            # All open tasks
++            cursor.execute("SELECT id FROM tasks WHERE status = 'open'")
++            open_tasks_ids = {row[0] for row in cursor.fetchall()}
++
++            if not open_tasks_ids:
++                return []
++
++            # Build adjacency list and in-degree within the subset of "open" tasks
++            # A dependency only matters if it's also an "open" task.
++            adj = {tid: [] for tid in open_tasks_ids}
++            in_degree = {tid: 0 for tid in open_tasks_ids}
++
++            for tid in open_tasks_ids:
++                cursor.execute("SELECT depends_on_id FROM task_dependencies WHERE task_id = ?", (tid,))
++                deps = cursor.fetchall()
++                for (dep_id,) in deps:
++                    if dep_id in open_tasks_ids:
++                        # dependency is tid -> dep_id? No, dep_id must be done before tid.
++                        # So edge is dep_id -> tid
++                        adj[dep_id].append(tid)
++                        in_degree[tid] += 1
++
++            # Kahn's algorithm with min-heap for tie-breaking: priority ASC, id ASC
++            # We need (priority, id) in the heap.
++            pq = []
++            for tid in open_tasks_ids:
++                if in_degree[tid] == 0:
++                    cursor.execute("SELECT priority FROM tasks WHERE id = ?", (tid,))
++                    p = cursor.fetchone()[0]
++                    heapq.heappush(pq, (p, tid))
++
++            order = []
++            while pq:
++                priority, u = heapq.heappop(pq)
++                order.append(u)
++
++                for v in adj[u]:
++                    in_degree[v] -= 1
++                    if in_degree[v] == 0:
++                        cursor.execute("SELECT priority FROM tasks WHERE id = ?", (v,))
++                        p_v = cursor.fetchone()[0]
++                        heapq.heappush(pq, (p_v, v))
++
++            if len(order) != len(open_tasks_ids):
++                raise ValueError("Dependency cycle detected among open tasks.")
++
++            return order
++
++
++def main():
++    parser = argparse.ArgumentParser()
++    parser.add_argument("--db", default="./tasks.db", help="Path to the SQLite database file")
++    subparsers = parser.add_subparsers(dest="command")
++
++    # Add subcommand
++    add_p = subparsers.add_parser("add")
++    add_p.add_argument("title", type=str)
++    add_p.add_argument("--priority", type=int, default=3)
++    add_p.add_argument("--due", type=str, help="Due date in YYYY-MM-DD format")
++    add_p.add_argument("--tags", type=str, help="Comma-separated tags")
++    add_p.add_argument("--depends-on", type=str, help="Comma-separated task IDs")
++
++    # Done subcommand
++    done_p = subparsers.add_parser("done")
++    done_p.add_argument("id", type=int)
++
++    # List subcommand
++    list_p = subparsers.add_parser("list")
++    list_p.add_argument("--status", choices=["open", "done", "all"], default="open")
++    list_p.add_argument("--tag", type=str)
++    list_p.add_argument("--overdue-as-of", type=str, help="Date in YYYY-MM-DD format")
++    list_p.add_argument("--json", action="store_true")
++
++    # Plan subcommand
++    subparsers.add_parser("plan")
++
++    args = parser.parse_args()
++
++    if not args.command:
++        parser.print_help()
++        sys.exit(0)
++
++    db = TaskDB(args.db)
++
++    try:
++        if args.command == "add":
++            # Validation priority
++            if not (1 <= args.priority <= 5):
++                print("Error: Priority must be between 1 and 5.", file=sys.stderr)
++                sys.exit(1)
++            
++            # Validation due date format
++            due_date = None
++            if args.due:
++                try:
++                    datetime.datetime.strptime(args.due, "%Y-%m-%d")
++                    due_date = args.due
++                except ValueError:
++                    print("Error: Due date must be in YYYY-MM-DD format.", file=sys.stderr)
++                    sys.exit(1)
++
++            # Tags parsing
++            tags = []
++            if args.tags:
++                tags = [t.strip() for t in args.tags.split(",") if t.strip()]
++
++            # Dependencies parsing
++            depends_on = None
++            if args.depends_on:
++                try:
++                    depends_on = [int(d.strip()) for d in args.depends_on.split(",") if d.strip().isdigit() or True]
++                    # Re-parse more robustly to handle non-digit strings correctly and catch error later
++                    depends_on = []
++                    for item in args.depends_on.split(","):
++                        item = item.strip()
++                        if not item: continue
++                        try:
++                            depends_on.append(int(item))
++                        except ValueError:
++                            print(f"Error: Dependency ID '{item}' is not a valid integer.", file=sys.stderr)
++                            sys.exit(1)
++                except Exception:
++                    print("Error parsing dependencies.", file=sys.stderr)
++                    sys.exit(1)
++
++            new_id = db.add_task(args.title, args.priority, due_date, tags, depends_on)
++            print(f"CREATED:{new_id}")
++
++        elif args.command == "done":
++            db.mark_done(args.id)
++            print(f"DONE:{args.id}")
++
++        elif args.command == "list":
++            if args.overdue_as_of:
++                try:
++                    datetime.datetime.strptime(args.overdue_as_of, "%Y-%m-%d")
++                except ValueError:
++                    print("Error: overdue-as-of date must be in YYYY-MM-DD format.", file=sys.stderr)
++                    sys.exit(1)
++
++            tasks = db.list_tasks(args.status, args.tag, args.overdue_as_of)
++            if args.json:
++                print(json.dumps(tasks))
++            else:
++                for t in tasks:
++                    # For non-JSON output, let's make it readable. The requirement doesn't specify 
++                    # the format for list without --json, but typically we should show something or follow a convention.
++                    # I'll just print them as simple strings if not JSON.
++                    print(f"[{t['id']}] {t['title']} (Priority: {t['priority']}, Status: {t['status']}, Due: {t['due_date']}, Tags: {t['tags']})")
++
++        elif args.command == "plan":
++            order = db.plan()
++            print(json.dumps({"order": order}))
++
++    except ValueError as e:
++        print(f"Error: {e}", file=sys.stderr)
++        sys.exit(1)
++    except Exception as e:
++        print(f"An unexpected error occurred: {e}", file=sys.stderr)
++        sys.exit(1)
++
++if __name__ == "__main__":
++    main()
+
+--- a/test_taskctl.py
++++ b/test_taskctl.py
+@@ -0,0 +1,144 @@
++import subprocess
++import json
++import os
++
++def run(cmd):
++    process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=True, text=True)
++    stdout, stderr = process.communicate()
++    return process.returncode, stdout.strip(), stderr.strip()
++
++class Tester:
++    def __init__(self, db_file):
++        self.db_file = db_file
++        if os.path.exists(db_file):
++            os.remove(db_file)
++
++    def teardown(self):
++        if os.path.exists(self.db_file):
++            os.remove(self.db_file)
++
++    def new_session(self):
++        # Reset database for a fresh state in each logical group if needed, 
++        # but let's just use unique IDs or start fresh often.
++        if os.path.exists(self.db_file):
++            os.remove(self.db_file)
++
++    def test_add(self):
++        print("Running Test: Add...")
++        rc, stdout, stderr = run(f"python3 taskctl.py --db {self.db_file} add 'Test Task' --priority 2")
++        assert rc == 0 and "CREATED:1" in stdout
++        
++        # Invalid priority
++        rc, stdout, stderr = run(f"python3 taskctl.py --db {self.db_file} add 'Bad Priority' --priority 6")
++        assert rc != 0
++        
++        # Invalid due date
++        rc, stdout, stderr = run(f"python3 taskctl.py --db {self.db_file} add 'Bad Date' --due 2025-13-45")
++        assert rc != 0
++
++    def test_done(self):
++        print("Running Test: Done...")
++        # Fresh session for done tests
++        self.new_session()
++        rc, stdout, stderr = run(f"python3 taskctl.py --db {self.db_file} add 'T1' --priority 1") # ID 1
++        rc, stdout, stderr = run(f"python3 taskctl.py --db {self.db_file} add 'T2' --depends-on 1 --priority 1") # ID 2 (Depends on T1)
++        
++        # Try to do T2 before T1
++        rc, stdout, stderr = run(f"python3 taskctl.py --db {self.db_file} done 2")
++        assert rc != 0 and "dependencies are not done" in stderr
++        
++        # Do T1 then T2
++        rc, stdout, stderr = run(f"python3 taskctl.py --db {self.db_file} done 1")
++        assert rc == 0 and "DONE:1" in stdout
++        rc, stdout, stderr = run(f"python3 taskctl.py --db {self.db_file} done 2")
++        assert rc == 0 and "DONE:2" in stdout
++
++    def test_list(self):
++        print("Running Test: List...")
++        self.new_session()
++        run(f"python3 taskctl.py --db {self.db_file} add 'Task A' --priority 1 --tags tagA,tagB") # ID 1
++        run(f"python3 taskctl.py --db {self.db_file} add 'Task B' --priority 2 --due 2025-01-01 --tags tagC") # ID 2
++        run(f"python3 taskctl.py --db {self.db_file} add 'Task C' --priority 3 --due 2024-01-01") # ID 3 (Overdue)
++
++        # Test JSON and sorting
++        rc, stdout, stderr = run(f"python3 taskctl.py --db {self.db_file} list --json")
++        data = json.loads(stdout)
++        assert len(data) == 3
++        # Sorting: Priority ASC (1, 2, 3), then Due Date ASC (NULLS LAST).
++        # Task A has no due date (NULL). Task B (2025-01-01), Task C (2024-01-01).
++        # Sorted order of priorities: 1, 2, 3.
++        assert data[0]['priority'] == 1 # Task A
++        assert data[1]['priority'] == 2 # Task B
++        assert data[2]['priority'] == 3 # Task C
++
++        # Test Tag Filter
++        rc, stdout, stderr = run(f"python3 taskctl.py --db {self.db_file} list --tag tagA --json")
++        data = json.loads(stdout)
++        assert len(data) == 1 and data[0]['title'] == 'Task A'
++
++        # Test Overdue filter (as of 2024-06-01 should include Task C which is 2024-01-01)
++        rc, stdout, stderr = run(f"python3 taskctl.py --db {self.db_file} list --overdue-as-of 2024-06-01 --json")
++        data = json.loads(stdout)
++        assert any(t['title'] == 'Task C' for t in data)
++
++    def test_plan(self):
++        print("Running Test: Plan...")
++        self.new_session()
++        # Setup Tasks to test topological order and tie-breaking
++        # 1. P2 task, no deps (ID 1)
++        run(f"python3 taskctl.py --db {self.db_file} add 'P2' --priority 2") 
++        # 2. P1 task, no deps (ID 2) -> Should be first because of priority
++        run(f"python3 taskctl.py --db {self.db_file} add 'P1' --priority 1")
++        # 3. P1 task, depends on ID 1 (ID 3: P1, depends on ID 1) -> Should be after ID 1 and 2
++        run(f"python3 taskctl.py --db {self.db_file} add 'P1-dep' --priority 1 --depends-on 1")
++
++        # Open tasks are [1, 2, 3].
++        # In-degree: 1 (0), 2 (0), 3 (1).
++        # Initial heap with in-degree 0: [(p=1, ID=2), (p=2, ID=1)]
++        # Step 1: Pop (p=1, ID=2). Order=[2]. Neighbors of 2? None. Heap: [(p=2, ID=1)].
++        # Step 2: Pop (p=2, ID=1). Order=[2, 1]. Neighbors of 1 is [3]. Decrement in-degree(3) to 0. Push (p=1, ID=3). Heap: [(p=1, ID=3)].
++        # Step 3: Pop (p=1, ID=3). Order=[2, 1, 3].
++
++        rc, stdout, stderr = run(f"python3 taskctl.py --db {self.db_file} plan")
++        plan_data = json.loads(stdout)
++        assert plan_data['order'] == [2, 1, 3]
++
++        # Test Cycle Detection
++        # We need to create a cycle manually as 'add' might not support it or we do it with dependencies.
++        # If we add: Task A (ID 4), Task B (ID 5) depends on 4, then make 4 depend on 5.
++        run(f"python3 taskctl.py --db {self.db_file} add 'A'") # ID 4
++        run(f"python3 taskctl.py --db {self.db_file} add 'B' --depends-on 4") # ID 5 depends on 4
++        # Create cycle 4 -> 5 and 5 -> 4
++        run(f"python3 -c \"import sqlite3; c=sqlite3.connect('{self.db_file}'); c.execute('INSERT INTO task_dependencies (task_id, depends_on_id) VALUES (4, 5)'); c.commit();\"")
++
++        rc, stdout, stderr = run(f"python3 taskctl.py --db {self.db_file} plan")
++        assert rc != 0 and "cycle detected" in stderr.lower()
++
++    def test_edge_cases(self):
++        print("Running Test: Edge Cases...")
++        # Empty DB list
++        self.new_session()
++        rc, stdout, stderr = run(f"python3 taskctl.py --db {self.db_file} list --json")
++        assert json.loads(stdout) == []
++
++        # Plan with no open tasks
++        rc, stdout, stderr = run(f"python3 taskctl.py --db {self.db_file} plan")
++        assert json.loads(stdout) == {"order": []}
++
++if __name__ == "__main__":
++    tester = Tester("test_tasks.db")
++    try:
++        tester.test_add()
++        tester.test_done()
++        tester.test_list()
++        tester.test_plan()
++        tester.test_edge_cases()
++        print("\nALL TESTS PASSED!")
++    except Exception as e:
++        import traceback
++        traceback.print_exc()
++        sys.exit(1)
++    finally:
++        if os.path.exists("test_tasks.db"):
++            os.remove("test_tasks.db")
++

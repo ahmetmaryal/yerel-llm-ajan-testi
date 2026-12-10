@@ -1,0 +1,143 @@
+--- a/normalized_inventory.json
++++ b/normalized_inventory.json
+@@ -0,0 +1,30 @@
++{
++    "active_users": [
++        {
++            "id": 101,
++            "name": "\u015eebnem \u00d6zt\u00fcrk",
++            "city": "\u0130zmir"
++        },
++        {
++            "id": 102,
++            "name": "\u00c7a\u011fr\u0131 Y\u0131lmaz",
++            "city": "\u0130stanbul"
++        },
++        {
++            "id": 104,
++            "name": "I\u015f\u0131l Ayd\u0131n",
++            "city": "Eski\u015fehir"
++        }
++    ],
++    "valid_ok_bytes": 5000,
++    "avg_enabled_latency_ms": 15.33,
++    "binary_header": {
++        "magic": "WIRD",
++        "version": 2,
++        "checksums": [
++            270544960,
++            2864434397,
++            16711935
++        ]
++    }
++}
+--- a/parse_weird.py
++++ b/parse_weird.py
+@@ -0,0 +1,107 @@
++import csv
++import json
++import gzip
++import sqlite3
++import struct
++import os
++
++def parse_csv(file_path):
++    users = []
++    with open(file_path, mode='r', encoding='cp1254') as f:
++        reader = csv.DictReader(f, delimiter=';')
++        for row in reader:
++            # The column name 'status' is specified in the prompt
++            status = row['status'].strip().lower()
++            if status == 'active':
++                users.append({
++                    "id": int(row['id']),
++                    "name": row['name'],
++                    "city": row['city']
++                })
++    # Sort by id as requested
++    return sorted(users, key=lambda x: x['id'])
++
++def parse_jsonl_gz(file_path):
++    total_bytes = 0
++    with gzip.open(file_path, mode='rt', encoding='utf-8') as f:
++        for line in f:
++            if not line.strip():
++                continue
++            try:
++                data = json.loads(line)
++                if data.get('ok') is True:
++                    total_bytes += data.get('bytes', 0)
++            except (json.JSONDecodeError, ValueError):
++                # Skip corrupted lines as requested
++                continue
++    return total_bytes
++
++def parse_sqlite(file_path):
++    conn = sqlite3.connect(file_path)
++    cursor = conn.cursor()
++    # Compute average latency_ms where enabled = 1
++    cursor.execute("SELECT AVG(latency_ms) FROM node_metrics WHERE enabled = 1")
++    result = cursor.fetchone()[0]
++    conn.close()
++    if result is None:
++        return 0.0
++    return round(float(result), 2)
++
++def parse_binary(file_path):
++    with open(file_path, 'rb') as f:
++        # Magic (4 bytes ASCII)
++        magic_bytes = f.read(4)
++        if not magic_bytes:
++            return {"magic": "", "version": 0, "checksums": []}
++        magic = magic_bytes.decode('ascii')
++        
++        # Version (uint16, little-endian) at byte 4
++        version_data = f.read(2)
++        if len(version_data) < 2:
++            return {"magic": magic, "version": 0, "checksums": []}
++        version = struct.unpack('<H', version_data)[0]
++        
++        # Count (uint16, little-endian) at byte 6
++        count_data = f.read(2)
++        if len(count_data) < 2:
++            return {"magic": magic, "version": version, "checksums": []}
++        count = struct.unpack('<H', count_data)[0]
++        
++        # Checksums (count * uint32, little-endian) starting at byte 8
++        checksums = []
++        for _ in range(count):
++            chunk = f.read(4)
++            if len(chunk) == 4:
++                checksums.append(struct.unpack('<I', chunk)[0])
++            else:
++                break
++        return {
++            "magic": magic,
++            "version": version,
++            "checksums": checksums
++        }
++
++def main():
++    data_dir = 'data'
++    
++    try:
++        active_users = parse_csv(os.path.join(data_dir, 'legacy_cp1254.csv'))
++        valid_ok_bytes = parse_jsonl_gz(os.path.join(data_dir, 'events.jsonl.gz'))
++        avg_enabled_latency_ms = parse_sqlite(os.path.join(data_dir, 'metrics.sqlite'))
++        binary_header = parse_binary(os.path.join(data_dir, 'blob_header.bin'))
++        
++        result = {
++            "active_users": active_users,
++            "valid_ok_bytes": valid_ok_bytes,
++            "avg_enabled_latency_ms": avg_enabled_latency_ms,
++            "binary_header": binary_header
++        }
++        
++        with open('normalized_inventory.json', 'w', encoding='utf-8') as f:
++            json.dump(result, f, indent=4)
++            
++    except Exception as e:
++        print(f"An error occurred: {e}")
++
++if __name__ == "__main__":
++    main()
