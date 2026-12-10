@@ -723,24 +723,28 @@ def main() -> int:
                             )
                         print(f"  -> {cdir.name} [run {r_idx}/{args.runs}] calisiyor...")
                         res = run_single_attempt(cdir, prof, engine_meta, harness_meta, model_out, r_idx, args.dry_run)
+                        if not args.dry_run:
+                            run_tp = fetch_prometheus_throughput(cfg["base_url"])
+                            if run_tp.get("mean_decode_tok_s") is None and run_log.exists():
+                                run_tp = parse_server_throughput(run_log)
+                            res["throughput"] = run_tp
+                            if run_tp.get("mean_decode_tok_s") is not None or run_tp.get("mean_prefill_tok_s") is not None:
+                                run_throughputs.append(run_tp)
                         saved_res.write_text(json.dumps(res, indent=2), encoding="utf-8")
                         runs.append(res)
                         tel = res["telemetry"]
+                        tp_str = ""
+                        if isinstance(res.get("throughput"), dict) and res["throughput"].get("mean_decode_tok_s") is not None:
+                            tp_str = f" pp={res['throughput'].get('mean_prefill_tok_s')}t/s dec={res['throughput'].get('mean_decode_tok_s')}t/s"
                         print(
                             f"     score={res['score']} passed={res['passed']} "
-                            f"tokens={tel['total_tokens']} compactions={tel['compaction_count']} ({res['elapsed_s']}s)"
+                            f"tokens={tel['total_tokens']} compactions={tel['compaction_count']} ({res['elapsed_s']}s){tp_str}"
                         )
                         if res.get("manual_review"):
                             arts = res.get("exported_artifacts") or []
                             art_info = ", ".join(arts) if arts else f"{res['artifacts_dir']}/artifacts/"
                             print(f"     [MANUEL INCELEME] Cikti yolu: {art_info}")
                             print(f"     [MANUEL INCELEME] Puan dosyasi: {res['artifacts_dir']}/manual_score.json")
-                        if not args.dry_run:
-                            run_tp = fetch_prometheus_throughput(cfg["base_url"])
-                            if run_tp.get("mean_decode_tok_s") is None and run_log.exists():
-                                run_tp = parse_server_throughput(run_log)
-                            if run_tp.get("mean_decode_tok_s") is not None or run_tp.get("mean_prefill_tok_s") is not None:
-                                run_throughputs.append(run_tp)
                     finally:
                         stop_server(srv_proc)
                 case_summaries.append(aggregate_case_runs(cdir.name, meta, runs))
