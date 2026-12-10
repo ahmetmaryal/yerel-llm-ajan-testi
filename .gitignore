@@ -3,7 +3,10 @@ __pycache__/
 *.py[cod]
 *.bak
 *.log
+results/
 cases/*/*/workspace/
 cases/*/*/expected/
+configs/models/profiles.json
 configs/models/profiles.local.json
+configs/harness/models.json
 configs/harness/models.local.json
