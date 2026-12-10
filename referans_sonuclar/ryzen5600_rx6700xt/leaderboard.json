@@ -1,28 +1,5 @@
 [
   {
-    "batch_id": "20261210_210857",
-    "date": "2026-12-10 21:08",
-    "model": "gemma4-q4kxl-64k",
-    "kv_quant": "int8",
-    "ctx": "65536",
-    "sampling": "T=1.0, p=0.95, k=64",
-    "prefill_tok_s": 3751.4,
-    "decode_tok_s": 53.5,
-    "total_cases": 1,
-    "passed": 0,
-    "total_attempts": 3,
-    "pass_pct": 0.0,
-    "mean_score": 0.0,
-    "weighted_score": 0.0,
-    "coding_score": 0.0,
-    "daily_score": null,
-    "general_score": null,
-    "mean_output_tokens": 22567.0,
-    "mean_tokens": 1123451.0,
-    "mean_compactions": 0.67,
-    "mean_elapsed_s": 624.33
-  },
-  {
     "batch_id": "20261208_210801",
     "date": "2026-12-08 21:08",
     "model": "groot-64k",
