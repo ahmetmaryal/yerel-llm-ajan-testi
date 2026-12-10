@@ -24,41 +24,47 @@ do
   git --git-dir="$REPO/.git" show "${COMMIT}:${f}" > "$EXP/${f}"
 done
 
-# Doğrulama testi (yalnızca expected içinde tutulur, workspace'e setup'ta kopyalanmaz)
 mkdir -p "$EXP/tests"
-cat << 'PYEOF' > "$EXP/tests/test_screen_padding_fix.py"
+cat << 'PYTEST_EOF' > "$EXP/tests/test_screen_padding_fix.py"
 from textual.app import App, ComposeResult
-from textual.screen import Screen
-from textual.widgets import Label
+from textual.widgets import Static
 
 
-class PaddedScreen(Screen):
-    DEFAULT_CSS = """
-    PaddedScreen {
-        padding: 2 4;
-    }
-    """
+class LeftPaddingSelectApp(App):
+    CSS = "Screen { padding: 1 1 }"
 
     def compose(self) -> ComposeResult:
-        yield Label("Hello padded screen")
+        yield Static(
+            "Click or drag-select starting at the very left edge (column 0)."
+        )
 
 
-class PaddingCrashApp(App):
-    def on_mount(self) -> None:
-        self.push_screen(PaddedScreen())
+class TopPaddingDragApp(App):
+    CSS = "Screen { padding: 1 1 }"
+
+    def compose(self) -> ComposeResult:
+        yield Static("Call me Ishael")
 
 
-async def test_screen_padding_render_and_pilot() -> None:
-    app = PaddingCrashApp()
-    async with app.run_test(size=(80, 24)) as pilot:
+async def test_screen_padding_select() -> None:
+    app = LeftPaddingSelectApp()
+    async with app.run_test() as pilot:
+        await pilot.mouse_down(offset=(0, 1))
+        await pilot.mouse_up(offset=(6, 1))
         await pilot.pause()
-        assert isinstance(app.screen, PaddedScreen)
-        assert app.screen.size.width == 80
-        assert app.screen.size.height == 24
-PYEOF
+        assert app.screen.get_selected_text() == "Click"
 
-# ~35K token bağlam paketi (ilgili kaynak dosyalar + sentetik compositor/pilot logları)
-python3 - "$WS" "$WS/CONTEXT_SPEC_AND_LOGS.md" << 'PYEOF'
+
+async def test_screen_padding_select_move_down() -> None:
+    app = TopPaddingDragApp()
+    async with app.run_test() as pilot:
+        await pilot.mouse_down(offset=(10, 0))
+        await pilot.mouse_up(offset=(10, 5))
+        await pilot.pause()
+        assert app.screen.get_selected_text() == "Call me Ishael"
+PYTEST_EOF
+
+python3 - "$WS" "$WS/CONTEXT_SPEC_AND_LOGS.md" << 'CTX_EOF'
 import os, sys
 
 ws, out_path = sys.argv[1], sys.argv[2]
@@ -86,4 +92,5 @@ parts.append("```\n")
 
 with open(out_path, "w", encoding="utf-8") as f:
     f.write("".join(parts))
-PYEOF
+CTX_EOF
+{ _ble_edit_exec_gexec__save_lastarg "$@"; } 4>&1 5>&2 &>/dev/null
