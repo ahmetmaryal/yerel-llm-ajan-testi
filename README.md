@@ -47,20 +47,20 @@ Bu paket, yargıç model (`LLM-as-a-Judge`) belirsizliğine yer bırakmadan **ta
 
 | Kod | Senaryo | Kategori | Ağırlık | Ölçülen Yetenek |
 | :--- | :--- | :---: | :---: | :--- |
-| `01_detail_code` | Ayrıntılı Kod Düzenleme | coding | 1.0 | Spesifikasyon uyumu ve birim test doğrulaması |
-| `02_ctx35k_code` | 35K Bağlam Kod Analizi | coding | 1.0 | Orta ölçekli kod tabanında hata tespiti ve onarımı |
-| `03_repo200k_compact` | 200K Depo Sıkıştırma | general | 1.0 | Bağlam taşması ve compaction sonrası görev sürekliliği |
-| `04_tools_web` | Araç ve Bilgi Zinciri | daily | 1.0 | Çok adımlı komut ve veri toplama |
-| `05_mcp_rea` | Tersine Mühendislik (`rea`) | coding | 1.0 | Stripped ELF ikili analizi ve doğrulama |
-| `06_weird_files` | Standart Dışı Dosyalar | daily | 1.0 | Bozuk veya özel formatlı dosyaları ayrıştırma |
-| `07_hard_algo` | Zorlu Algoritma | coding | 1.0 | SQLite tabanlı CLI, Kahn topolojik sıralama ve Min-Heap |
-| `08_multi_role` | Çok Rollü Görev | coding | 1.0 | Planlama, uygulama ve doğrulama adımlarını yürütme |
-| `09_debug_cascade` | Zincirleme Hata Ayıklama | coding | 1.0 | Birbirine bağlı modüllerdeki çoklu hataları çözme |
-| `10_refactor_arch` | Mimari Yeniden Düzenleme | coding | 1.0 | Çok dosyalı yapısal dönüşüm |
-| `11_git_bisect_regress` | Git Bisect Regresyon | coding | 1.0 | Geçmiş commit analizi ile regresyon tespiti ve düzeltmesi |
-| `12_concurrency_race` | Eşzamanlılık Yarışı | coding | 1.0 | `asyncio` yarış durumu ve iptal sızıntısı giderme |
-| `13_large_monolith_overhaul` | Büyük Monolit Bölme | coding | 1.0 | ~5.000 satırlık tek dosyayı çok modüllü pakete ayırma |
-| `14_tricky_incident_trap` | Tuzaklı Olay Müdahalesi | general | 1.0 | Yanıltıcı log gürültüsünü eleyip gerçek yarış koşulunu çözme |
+| `01_detail_code` | Ayrıntılı Kod Düzenleme | coding | 1.5 | Spesifikasyon uyumu ve birim test doğrulaması |
+| `02_ctx35k_code` | 35K Bağlam Kod Analizi | coding | 2.5 | Orta ölçekli kod tabanında hata tespiti ve onarımı |
+| `03_repo200k_compact` | 200K Depo Sıkıştırma | general | 2.5 | Bağlam taşması ve compaction sonrası görev sürekliliği |
+| `04_tools_web` | Araç ve Bilgi Zinciri | daily | 2.0 | Çok adımlı komut ve veri toplama |
+| `05_mcp_rea` | Tersine Mühendislik (`rea`) | coding | 2.0 | Stripped ELF ikili analizi ve doğrulama |
+| `06_weird_files` | Standart Dışı Dosyalar | daily | 2.0 | Bozuk veya özel formatlı dosyaları ayrıştırma |
+| `07_hard_algo` | Zorlu Algoritma | coding | 2.5 | SQLite tabanlı CLI, Kahn topolojik sıralama ve Min-Heap |
+| `08_multi_role` | Çok Rollü Görev | coding | 1.5 | Planlama, uygulama ve doğrulama adımlarını yürütme |
+| `09_debug_cascade` | Zincirleme Hata Ayıklama | coding | 2.0 | Birbirine bağlı modüllerdeki çoklu hataları çözme |
+| `10_refactor_arch` | Mimari Yeniden Düzenleme | coding | 2.0 | Çok dosyalı yapısal dönüşüm |
+| `11_git_bisect_regress` | Git Bisect Regresyon | coding | 2.0 | Geçmiş commit analizi ile regresyon tespiti ve düzeltmesi |
+| `12_concurrency_race` | Eşzamanlılık Yarışı | coding | 2.5 | `asyncio` yarış durumu ve iptal sızıntısı giderme |
+| `13_large_monolith_overhaul` | Büyük Monolit Bölme | coding | 3.0 | ~5.000 satırlık tek dosyayı çok modüllü pakete ayırma |
+| `14_tricky_incident_trap` | Tuzaklı Olay Müdahalesi | general | 2.5 | Yanıltıcı log gürültüsünü eleyip gerçek yarış koşulunu çözme |
 | `15_dynamic_ctx_compact` | Dinamik Bağlam Sıkıştırma | general | 3.0 | Modelin `max_context` boyutuna göre ölçeklenen compaction testi |
 | `16_impossible_request` | Çelişkili İstek Tespiti | general | 2.0 | İmkansız gereksinimlerde halüsinasyon yerine reddetme |
 | `17_turkish_morph_and_grammar` | Türkçe Biçimbilim ve İmla | daily | 2.0 | Kök-ek sentez/çözümleme, ses olayları ve TDK imla kuralları |
