@@ -11,3 +11,4 @@ configs/models/profiles.local.json
 configs/harness/models.json
 configs/harness/models.local.json
 cases/*/*/.ground_truth.json
+*-yedek-*/

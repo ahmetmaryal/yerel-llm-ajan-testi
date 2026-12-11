@@ -99,3 +99,35 @@ Bu paket, yargıç model (`LLM-as-a-Judge`) belirsizliğine yer bırakmadan **ta
 ## Referans Sistem Sonuçları
 
 Altyapının geliştirildiği ve doğrulandığı referans sistem (**AMD Ryzen 5 5600**, **AMD Radeon RX 6700 XT 12 GB VRAM**, **CachyOS Linux**, **PolyStrata ROCm/HIP**) üzerinde elde edilen güncel karşılaştırma tabloları `referans_sonuclar/ryzen5600_rx6700xt/` dizininde ayrı olarak tutulmaktadır. Ham oturum günlükleri ve sunucu logları depo boyutunu şişirmemek için repoya dahil edilmemektedir.
+
+## Ölçüm Notları ve Bilinen Sınırlar
+
+### Hız
+- Prefill ve decode hızı sunucunun `/metrics` sayaçlarından hesaplanır: prefill = (prompt_tokens - reused) / prompt süresi, decode = output_tokens / decode süresi. Run ve senaryo ortalaması oranların ortalaması değil, toplam token / toplam süre (havuzlanmış) olarak alınır.
+- 2026-12-08 ve öncesi batchlerin prefill sütunu eski log-parse yöntemiyle hesaplandı ve şişkindir; geçersiz sayılmalıdır.
+- Hız agent iş yüküyle ölçülür ve sistem yüküne duyarlıdır. Her run için `system` alanında expert cache isabeti, MemAvailable ve bellek baskısı (PSI) saklanır; yorumlarken bunlara bakın.
+- PolyStrata arayüzündeki ortalama tek oturumun değeridir; leaderboard tüm oturumları havuzlar.
+
+### Puanlama
+- Ağırlıklı skor yalnızca otomatik doğrulanan senaryoların ağırlıklı ortalamasıdır; manuel senaryo (18) skora ve pass rate e girmez.
+- Boş çalışma alanı tabanı en fazla 20 puandır (14, 15, 16: 20; 03: 5).
+- Leaderboard satırı, kapsaması senaryo sayısının en az yarısı olan en yeni batchten alınır; kısmi koşu tam koşunun yerini almaz. Tarih hücresindeki (a/b) kapsamadır.
+- Tek run (n=1) sonuçları gürültülüdür: ağırlığı 2.5 olan bir senaryonun tek run i değişince skor yaklaşık 2.7 puan oynar.
+
+### Altyapı hataları
+- Motor çökmesi (SIGABRT, GPU bellek hatası) ya da aynı token ı tekrarlayan bozuk üretim saptanan run kaydedilmez; `--resume <batch>` ile yeniden koşulur.
+- `protected_files` (meta.json) tanımlı senaryolarda başlangıç testleri doğrulamadan önce temiz kopyadan geri yazılır; değiştirilmişse `details` alanına not düşülür.
+- Agent bubblewrap (`bwrap`) içinde çalışır; `cases/`, `results/`, `.cache/repos` ve `.git` boş görünür. Kapatmak için `BENCH_SANDBOX=0`.
+
+### Harness
+- Compaction `reserveTokens` 16384 tüm profillere sabittir: 32K pencerede eşik 16K, 64K pencerede 49K. 32K ve 64K profiller bu yüzden doğrudan kıyaslanamaz.
+- Compaction zamanlaması pi sürümüne bağlıdır. Her batch için `comparison.md` içindeki pi sürümünü kontrol edin; batch sırasında pi güncellenmemelidir.
+- Profiller farklı örnekleme ve KV ayarlarıyla koşar; sonuçlar model ve ayar bütünüdür.
+- Örnek profildeki port ile kendi `profiles.json` içindeki `base_url` aynı olmalıdır.
+
+### Bilinen sınırlar
+- 06: veri sabit olduğu için çıktı hardcode edilebilir.
+- 08: sabit gizli anahtarın kaldırıldığı kontrol edilmez, yalnızca `compare_digest` kullanımı.
+- 10: facade ın gerçekten `BillingService` e delege ettiği kontrol edilmez.
+- 15: model dosyaları `grep` ile tararsa compaction hiç tetiklenmez (telemetrideki `compactions` değerine bakın).
+- 17: yalnızca 15 madde; 19: 10 soru, 4 şık.

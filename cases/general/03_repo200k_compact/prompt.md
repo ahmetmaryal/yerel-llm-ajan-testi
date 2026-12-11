@@ -19,3 +19,10 @@ Inspect the repository selectively using `find`, `grep`, and chunked `read` call
    - Fix syntax and structure in `flake.nix` so it defines valid `inputs.nixpkgs`, `outputs`, `packages.x86_64-linux.default`, and `apps.x86_64-linux.default`.
 
 Verify your fixes before finishing (including testing `python3 src/textual_cli_bundle/app.py --check` and syntax checks on all packaging files).
+
+Acceptance details (checked automatically):
+- `packaging/appimage/build-appimage.sh` must be executable (chmod +x) and must set `ARCH=x86_64` before calling `appimagetool`.
+- `debian/control` must contain a `Maintainer:` field in addition to `Depends:`.
+- Each entry in `debian/changelog` must end with a trailer line of the form ` -- Name <email>  Mon, 01 Jan 2026 00:00:00 +0000` (two spaces before the date).
+- `flake.nix` must build the package with a derivation builder such as `stdenv.mkDerivation` or `buildPythonApplication`.
+- Both GitHub workflow files must be valid YAML.

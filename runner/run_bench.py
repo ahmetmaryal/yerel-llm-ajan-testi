@@ -113,6 +113,28 @@ def collect_harness_metadata(pi_cmd: list[str]) -> dict:
     }
 
 
+def system_probe(log_path: Path) -> dict:
+    out = {}
+    try:
+        hits = [float(x) for x in re.findall(r"expert cache ([0-9.]+)% hit", log_path.read_text(encoding="utf-8", errors="replace"))]
+        out["expert_hit_pct"] = round(statistics.mean(hits), 1) if hits else None
+    except Exception:
+        out["expert_hit_pct"] = None
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemAvailable:"):
+                out["mem_available_mib"] = int(line.split()[1]) // 1024
+    except Exception:
+        out["mem_available_mib"] = None
+    try:
+        for line in Path("/proc/pressure/memory").read_text().splitlines():
+            if line.startswith("some"):
+                out["mem_psi_some_avg10"] = float(line.split("avg10=")[1].split()[0])
+    except Exception:
+        out["mem_psi_some_avg10"] = None
+    return out
+
+
 def fetch_prometheus_throughput(base_url: str, total_new_input_tokens: int = 0) -> dict:
     metrics_url = base_url.rstrip("/").replace("/v1", "") + "/metrics"
     try:
@@ -421,7 +443,7 @@ def run_single_attempt(
             if bwrap:
                 cmd = [bwrap, "--dev-bind", "/", "/", "--die-with-parent",
                        "--tmpfs", str(ROOT / "cases"), "--tmpfs", str(RESULTS_DIR),
-                       "--tmpfs", str(ROOT / ".cache" / "repos"),
+                       "--tmpfs", str(ROOT / ".cache" / "repos"), "--tmpfs", str(ROOT / ".git"),
                        "--bind", str(session_dir), str(session_dir), *cmd]
             elif sandbox_on:
                 print("     [UYARI] bwrap yok, cevap anahtarlari agent a aciktir")
@@ -781,6 +803,7 @@ def main() -> int:
                             if run_tp.get("mean_decode_tok_s") is None and run_log.exists():
                                 run_tp = parse_server_throughput(run_log)
                             res["throughput"] = run_tp
+                            res["system"] = system_probe(run_log)
                             if run_tp.get("mean_decode_tok_s") is not None or run_tp.get("mean_prefill_tok_s") is not None:
                                 run_throughputs.append(run_tp)
                         saved_res.write_text(json.dumps(res, indent=2), encoding="utf-8")
@@ -801,7 +824,7 @@ def main() -> int:
                     finally:
                         stop_server(srv_proc)
                 case_summaries.append(aggregate_case_runs(cdir.name, meta, runs))
-                p_runs = [r for cs in case_summaries for r in cs["runs"]]
+                p_runs = [r for cs in case_summaries if not cs.get("manual_review") for r in cs["runs"]]
                 p_pass = sum(1 for r in p_runs if r["passed"])
                 p_tot = len(p_runs)
                 pf_p = [t["mean_prefill_tok_s"] for t in run_throughputs if t.get("mean_prefill_tok_s") is not None]
@@ -830,7 +853,7 @@ def main() -> int:
                 (batch_dir / "all_models.json").write_text(json.dumps(full_summary, indent=2), encoding="utf-8")
                 write_comparison_markdown(batch_dir, full_summary, harness_meta)
 
-            all_runs = [r for cs in case_summaries for r in cs["runs"]]
+            all_runs = [r for cs in case_summaries if not cs.get("manual_review") for r in cs["runs"]]
             passed_attempts = sum(1 for r in all_runs if r["passed"])
             total_attempts = len(all_runs)
 

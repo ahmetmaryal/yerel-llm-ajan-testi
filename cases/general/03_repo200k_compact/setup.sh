@@ -10,7 +10,7 @@ rm -rf "$WS"
 mkdir -p "$WS"
 
 # 200K+ token gerçek kod tabanını kopyala (.git hariç)
-git -C "$REPO" archive HEAD | tar -x -C "$WS"
+git -C "$REPO" archive 5e5b7ef58b8c5572c13a3ff9027d756623661495 | tar -x -C "$WS"
 
 mkdir -p "$WS/src/textual_cli_bundle/plugins" \
          "$WS/src/textual_cli_bundle/assets" \
