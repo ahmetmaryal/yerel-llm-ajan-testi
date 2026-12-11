@@ -67,7 +67,7 @@ def main():
     else:
         raw_txt = open(text_out_path, encoding="utf-8", errors="replace").read()
         txt = norm_tr(raw_txt)
-        low = txt.lower()
+        low = " ".join(txt.lower().split())
 
         req_list = ans["imla_zorunlu"]
         forb_list = ans["imla_yasakli"]
@@ -77,10 +77,13 @@ def main():
 
         req_pts = (req_hits / len(req_list)) * 25.0
         forb_pts = max(0.0, 15.0 - len(forb_hits) * 3.0)
-        imla_pts = round(req_pts + forb_pts, 2)
+        keep_list = ans.get("imla_korunacak", [])
+        keep_hits = sum(1 for k in keep_list if k in low)
+        keep_ratio = keep_hits / len(keep_list) if keep_list else 1.0
+        imla_pts = round((req_pts + forb_pts) * min(1.0, keep_ratio / 0.8), 2)
         score += imla_pts
         notes.append(
-            f"[imla: {imla_pts}/40] fixes={req_hits}/{len(req_list)}"
+            f"[imla: {imla_pts}/40] fixes={req_hits}/{len(req_list)} keep={keep_hits}/{len(keep_list)}"
             + (f" remaining_errors={forb_hits}" if forb_hits else "")
         )
 

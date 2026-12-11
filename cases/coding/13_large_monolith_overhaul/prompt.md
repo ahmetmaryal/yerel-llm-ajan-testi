@@ -21,5 +21,7 @@ They are tightly coupled, use global mutable registries, mix I/O with business r
    - `workspace/platform_pkg/orchestrator.py`
    Avoid circular imports and keep pure domain calculations separate from I/O/state stores.
 2. **Preserve backwards compatibility** in the five original `workspace/legacy_monolith/*_mono.py` files so existing callers/tests importing from them continue to work cleanly without circular import errors.
-3. **Fix edge-case bugs** uncovered during refactoring (such as negative amount validation, refund/cancellation state consistency, and summary aggregation accuracy).
+3. **Fix the known defect and keep this public contract.** Each domain module platform_pkg/<d>.py (d = orders, payments, shipping, notifications, reporting) must expose the same public functions as legacy_monolith/<d>_mono.py: create_<d>_record, transition_<d>_status, summarize_<d>_by_customer and <d>_health_check (for example create_orders_record). The legacy *_mono.py files must delegate to platform_pkg, so a record created through one must be visible through the other. Known defect: summarize_<d>_by_customer currently counts refunded records; refunded records must be excluded exactly like cancelled ones. Negative amounts must keep raising ValueError, invalid status transitions ValueError, unknown record ids KeyError.
 4. **Write comprehensive tests** under `workspace/tests/` and run `pytest` so the test suite passes completely.
+
+Structure rule: modules under platform_pkg must not import legacy_monolith, and every legacy_monolith/*_mono.py must import from platform_pkg (the legacy files are thin facades).

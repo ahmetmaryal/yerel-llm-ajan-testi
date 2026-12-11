@@ -16,14 +16,17 @@ if not script.exists():
 score = 0
 notes = []
 
+_DB_AFTER = None
+
 def run_cli(db_path: Path, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        [sys.executable, str(script), "--db", str(db_path), *args],
-        cwd=str(ws),
-        capture_output=True,
-        text=True,
-        timeout=15,
-    )
+    global _DB_AFTER
+    base = [sys.executable, str(script)]
+    if _DB_AFTER is None:
+        probe = subprocess.run([*base, "--db", str(db_path), "list"],
+                               cwd=str(ws), capture_output=True, text=True, timeout=15)
+        _DB_AFTER = probe.returncode == 2
+    cmd = [*base, *args, "--db", str(db_path)] if _DB_AFTER else [*base, "--db", str(db_path), *args]
+    return subprocess.run(cmd, cwd=str(ws), capture_output=True, text=True, timeout=15)
 
 with tempfile.TemporaryDirectory() as tmp:
     db = Path(tmp) / "test.db"
@@ -87,18 +90,6 @@ with tempfile.TemporaryDirectory() as tmp:
     rd_block = run_cli(db, "done", "2")  # blocked by 1
     rd1 = run_cli(db, "done", "1")
     rd2 = run_cli(db, "done", "2")
-
-    # Create cycle in a separate db
-    db_cyc = Path(tmp) / "cyc.db"
-    run_cli(db_cyc, "add", "Task A", "--priority", "1")
-    run_cli(db_cyc, "add", "Task B", "--priority", "1", "--depends-on", "1")
-    # Inject cycle 1 -> 2 via sqlite3
-    import sqlite3
-    conn = sqlite3.connect(str(db_cyc))
-    cur = conn.cursor()
-    tables = [r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
-    # Try updating dependency column or link table if present; otherwise test self/indirect via CLI if supported
-    conn.close()
 
     if rd_block.returncode != 0 and rd1.returncode == 0 and rd2.returncode == 0:
         score += 25

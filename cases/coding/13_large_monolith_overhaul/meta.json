@@ -11,5 +11,6 @@
   ],
   "max_score": 100,
   "suite": "coding",
-  "weight": 3.0
+  "weight": 3.0,
+  "protected_files": []
 }

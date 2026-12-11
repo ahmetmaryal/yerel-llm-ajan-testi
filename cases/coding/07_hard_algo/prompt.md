@@ -21,7 +21,7 @@ Requirements:
    - `plan`:
      - Compute a valid topological execution order for all `"open"` tasks (ignoring dependencies that are already `"done"`).
      - Tie-break available tasks at every step by `priority ASC, id ASC` (Kahn's algorithm with a min-heap).
-     - If a dependency cycle exists among open tasks, print an error to stderr and exit non-zero.
+     - Dependency cycles cannot be created through this CLI, so no cycle handling is required.
      - Print a JSON object `{"order": [<task_id>, ...]}` to stdout and exit 0.
 
 Implement `taskctl.py` cleanly in one pass and verify all commands and edge cases before finishing.

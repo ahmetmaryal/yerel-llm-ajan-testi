@@ -11,5 +11,6 @@
   ],
   "max_score": 100,
   "suite": "general",
-  "weight": 2.5
+  "weight": 2.5,
+  "protected_files": []
 }

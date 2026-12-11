@@ -3,6 +3,8 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+CHOSEN_BATCH: dict = {}
+
 SUITE_MAP = {
     "04_tools_web": "daily",
     "06_weird_files": "daily",
@@ -126,6 +128,11 @@ def build_leaderboard(bench_root: Path) -> None:
                 tp = entry.get("throughput") or {}
                 samp = eng.get("sampling") or {}
                 passed = int(entry.get("passed_attempts") or 0)
+                scored_cases = [cs for cs in (entry.get("cases") or []) if not (cs.get("manual_review") or meta_index.get(cs.get("case_id", ""), {}).get("manual_review")) and cs.get("mean_score") is not None]
+                n_scored_total = sum(1 for v in meta_index.values() if not v.get("manual_review"))
+                if scored_cases:
+                    passed = sum(int(cs.get("passed_runs") or 0) for cs in scored_cases)
+                    total_attempts = sum(int(cs.get("num_runs") or 0) for cs in scored_cases) or total_attempts
                 pass_pct = round((passed / total_attempts) * 100.0, 1)
                 raw_mean = float(entry.get("mean_score") or 0.0)
                 weighted_score, suite_scores = compute_scores_from_cases(
@@ -135,6 +142,8 @@ def build_leaderboard(bench_root: Path) -> None:
 
                 rows.append({
                     "batch_id": batch_dir.name,
+                    "covered": len(scored_cases),
+                    "n_scored_total": n_scored_total,
                     "date": ts_label,
                     "model": entry.get("model") or model_key,
                     "kv_quant": eng.get("kv_cache_quant") or "-",
@@ -161,8 +170,13 @@ def build_leaderboard(bench_root: Path) -> None:
 
     latest_by_model = {}
     for r in rows:
-        if r["model"] not in latest_by_model:
+        cur = latest_by_model.get(r["model"])
+        full = r["covered"] >= 0.5 * max(1, r["n_scored_total"])
+        if cur is None or (full and cur["covered"] < 0.5 * max(1, cur["n_scored_total"])):
             latest_by_model[r["model"]] = r
+
+    CHOSEN_BATCH.clear()
+    CHOSEN_BATCH.update({m: r["batch_id"] for m, r in latest_by_model.items()})
 
     latest_list = sorted(
         latest_by_model.values(),
@@ -186,7 +200,7 @@ def build_leaderboard(bench_root: Path) -> None:
         pf = f"{r['prefill_tok_s']:.1f}" if isinstance(r["prefill_tok_s"], (int, float)) else "-"
         dc = f"{r['decode_tok_s']:.1f}" if isinstance(r["decode_tok_s"], (int, float)) else "-"
         lines.append(
-            f"| {r['model']} | {r['date']} | {r['kv_quant']} | {r['ctx']} | {pf} | {dc} | "
+            f"| {r['model']} | {r['date']} ({r['covered']}/{r['n_scored_total']}) | {r['kv_quant']} | {r['ctx']} | {pf} | {dc} | "
             f"{r['passed']}/{r['total_attempts']} ({r['pass_pct']}%) | **{r['weighted_score']:.1f}** | "
             f"{fmt_score(r['coding_score'])} | {fmt_score(r['daily_score'])} | {fmt_score(r['general_score'])} | "
             f"{int(round(r['mean_output_tokens']))} | {int(round(r['mean_tokens']))} | {r['mean_elapsed_s']:.1f} |"
@@ -240,6 +254,8 @@ def append_case_matrix():
             except Exception:
                 continue
             m = d.get("model") or att.parents[2].name
+            if CHOSEN_BATCH and CHOSEN_BATCH.get(m) != bdir.name:
+                continue
             c = d.get("case") or d.get("case_id") or att.parents[1].name
             r = att.parent.name
             if meta_idx.get(c, {}).get("manual_review") or d.get("manual_review"):

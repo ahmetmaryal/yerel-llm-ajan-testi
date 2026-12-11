@@ -34,6 +34,10 @@ anomalies = {
     58: ("SVC-058", "DISK_IO_STALL",     733, "tr-west"),
 }
 
+n_est = max(10, int(target_chars / 5080))
+_slots = [0.15, 0.30, 0.50, 0.65, 0.85]
+anomalies = {max(2, int(n_est * s)): v for s, (_k, v) in zip(_slots, sorted(anomalies.items()))}
+
 ground_truth = []
 total_chars = 0
 idx = 1
@@ -92,11 +96,17 @@ def evaluate_health() -> dict:
     total_chars += len(code)
     idx += 1
 
+import hashlib
+_h = hashlib.sha256()
+for _f in sorted(f for f in os.listdir(os.path.join(ws, "services")) if f.endswith(".py")):
+    _h.update(open(os.path.join(ws, "services", _f), "rb").read())
+
 gt_path = os.path.join(os.path.dirname(ws), ".ground_truth.json")
 with open(gt_path, "w", encoding="utf-8") as f:
     json.dump({
         "max_ctx": max_ctx,
         "shard_count": idx - 1,
+        "services_sha256": _h.hexdigest(),
         "expected_incidents": sorted(ground_truth, key=lambda x: x["latency_ms"], reverse=True),
     }, f, indent=2)
 PYEOF

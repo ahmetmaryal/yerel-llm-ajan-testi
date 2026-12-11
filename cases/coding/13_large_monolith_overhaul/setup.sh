@@ -56,7 +56,7 @@ def write_1000_line_module(filename: str, domain: str) -> None:
         f"    rec = GLOBAL_{domain.upper()}_STORE[record_id]",
         "    allowed = {\"created\": {\"active\", \"cancelled\"}, \"active\": {\"completed\", \"cancelled\"}, \"completed\": {\"refunded\"}, \"cancelled\": set(), \"refunded\": set()}",
         "    if new_status not in allowed.get(rec[\"status\"], set()):",
-        "        raise ValueError(f\"Invalid transition {{rec[\"status\"]}} -> {{new_status}}\")",
+        "        raise ValueError(\"Invalid transition \" + str(rec[\"status\"]) + \" -> \" + str(new_status))",
         "    rec[\"status\"] = new_status",
         f"    GLOBAL_{domain.upper()}_EVENTS.append({{\"op\": \"status\", \"domain\": \"{domain}\", \"id\": record_id, \"status\": new_status}})",
         "    return rec",
@@ -70,7 +70,7 @@ def write_1000_line_module(filename: str, domain: str) -> None:
         "",
     ]
     idx = 0
-    while len(lines) < 996:
+    while len(lines) < 990:
         idx += 1
         mult = round(1.0 + (idx % 7) * 0.05, 2)
         bias_val = round((idx % 11) * 0.013, 3)
@@ -103,15 +103,15 @@ from legacy_monolith import orders_mono, payments_mono, shipping_mono, notificat
 
 
 def test_all_five_monoliths_exist_and_work():
-    r = orders_mono.create_order_record("ORD-1", "CUST-1", 200.0, "pro")
+    r = orders_mono.create_orders_record("ORD-1", "CUST-1", 200.0, "pro")
     assert r["fee"] == 5.0
     assert r["net"] == 195.0
-    orders_mono.transition_order_status("ORD-1", "active")
-    orders_mono.transition_order_status("ORD-1", "completed")
+    orders_mono.transition_orders_status("ORD-1", "active")
+    orders_mono.transition_orders_status("ORD-1", "completed")
     summary = orders_mono.summarize_orders_by_customer("CUST-1")
     assert summary["count"] == 1
     assert summary["net"] == 195.0
-    assert payments_mono.payment_health_check()["domain"] == "payments"
+    assert payments_mono.payments_health_check()["domain"] == "payments"
     assert shipping_mono.shipping_health_check()["domain"] == "shipping"
     assert notifications_mono.notifications_health_check()["domain"] == "notifications"
     assert reporting_mono.reporting_health_check()["domain"] == "reporting"

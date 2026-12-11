@@ -46,6 +46,8 @@ def main():
         low = txt.lower()
         words = [w for w in re.split(r"\s+", txt) if w]
         w_cnt = len(words)
+        TR_STOP = {"ve", "bir", "bu", "için", "ile", "olarak", "da", "de", "ancak", "çok", "daha", "gibi", "ise", "olan", "kadar", "sonra", "göre", "ama", "fakat", "tüm", "olduğu", "olduğunu", "değil", "veya"}
+        tr_ratio = sum(1 for w in words if re.sub(r"[^\w]", "", w.lower()) in TR_STOP) / max(1, w_cnt)
         tr_chars = sum(1 for c in txt if c in "çğıöşüÇĞİÖŞÜ")
         has_bullets = bool(re.search(r"(?m)^\s*([-*•]|\d+\.)\s+", txt))
 
@@ -63,9 +65,11 @@ def main():
         calque_pts = 10.0 if not calques else 0.0
 
         ozet_pts = round(fmt_pts + fact_pts + calque_pts, 2)
+        if tr_ratio < 0.04:
+            ozet_pts = 0.0
         score += ozet_pts
         notes.append(
-            f"[ozet: {ozet_pts}/30] words={w_cnt}, facts={fact_hits}/{len(req_facts)}, bullets={has_bullets}"
+            f"[ozet: {ozet_pts}/30] words={w_cnt}, tr={tr_ratio:.2f}, facts={fact_hits}/{len(req_facts)}, bullets={has_bullets}"
             + (f", calques={calques}" if calques else "")
         )
 

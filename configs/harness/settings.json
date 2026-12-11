@@ -7,5 +7,7 @@
     "enabled": true,
     "reserveTokens": 16384,
     "keepRecentTokens": 4096
-  }
+  },
+  "lastChangelogVersion": "1.9.1",
+  "radiusIntroShown": true
 }

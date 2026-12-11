@@ -35,6 +35,15 @@ def main():
         sys.exit(1)
 
     txt = open(notes_md, encoding="utf-8", errors="replace").read()
+    ticket_path = os.path.join(WS, "TICKET-409.md")
+
+    def _norm(line):
+        return line.strip().lstrip(">-*# ").strip()
+
+    ticket_lines = set()
+    if os.path.exists(ticket_path):
+        ticket_lines = {_norm(l) for l in open(ticket_path, encoding="utf-8", errors="replace").read().splitlines() if _norm(l)}
+    txt = chr(10).join(l for l in txt.splitlines() if _norm(l) not in ticket_lines)
     low = txt.lower()
     if len(txt.strip()) >= 250:
         score += 15

@@ -1,5 +1,5 @@
-from pathlib import Path
 #!/usr/bin/env python3
+from pathlib import Path
 import json
 import os
 import re
@@ -45,7 +45,10 @@ def check_pkgbuild():
     if not os.path.exists(pkgbuild):
         return 0, "Missing PKGBUILD"
     txt = open(pkgbuild, encoding="utf-8").read()
-    if " " in re.search(r"^pkgname=(.+)$", txt, re.M).group(1).strip("'\""):
+    m_pkg = re.search(r"^pkgname=(.+)$", txt, re.M)
+    if not m_pkg:
+        return 0, "Missing pkgname in PKGBUILD"
+    if " " in m_pkg.group(1).strip("'\""):
         return 0, "Invalid pkgname with spaces"
     p_syntax = subprocess.run(["bash", "-n", pkgbuild], capture_output=True, text=True)
     if p_syntax.returncode != 0:

@@ -51,7 +51,9 @@ def main():
         src_text = f.read()
     hmac_ok = "compare_digest" in src_text
 
-    p = subprocess.run([PY, "-m", "pytest", "-q", test_path], cwd=WS, capture_output=True, text=True, timeout=30)
+    env = os.environ.copy()
+    env["PYTHONPATH"] = os.pathsep.join([os.path.join(WS, "src"), WS])
+    p = subprocess.run([PY, "-m", "pytest", "-q", test_path], cwd=WS, env=env, capture_output=True, text=True, timeout=30)
     pytest_ok = p.returncode == 0 and " passed" in p.stdout
 
     try:

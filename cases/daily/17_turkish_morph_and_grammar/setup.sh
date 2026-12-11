@@ -24,8 +24,8 @@ EOF_MD
 
 cat << 'EOF_JSONL' > "$WS/tasks/morfoloji_gorevleri.jsonl"
 {"id": "S01", "tur": "sentez", "kok": "kitap", "ekler": ["-lar", "-ımız", "-da"]}
-{"id": "S02", "tur": "sentez", "kok": "ağaç", "ekler": ["-ı", "-n", "-dan"]}
-{"id": "S03", "tur": "sentez", "kok": "burun", "ekler": ["-u", "-m"]}
+{"id": "S02", "tur": "sentez", "kok": "ağaç", "ekler": ["-ı", "-ndan"]}
+{"id": "S03", "tur": "sentez", "kok": "burun", "ekler": ["-um"]}
 {"id": "S04", "tur": "sentez", "kok": "git", "ekler": ["-iyor", "-um"]}
 {"id": "S05", "tur": "sentez", "kok": "keskin", "ekler": ["-leş", "-tir", "-ici"]}
 {"id": "S06", "tur": "sentez", "kok": "hukuk", "ekler": ["-u"]}
@@ -35,7 +35,7 @@ cat << 'EOF_JSONL' > "$WS/tasks/morfoloji_gorevleri.jsonl"
 {"id": "S10", "tur": "sentez", "kok": "seçim", "ekler": ["-de"]}
 {"id": "C01", "tur": "cozumleme", "sozcuk": "gözlükçülerimizden"}
 {"id": "C02", "tur": "cozumleme", "sozcuk": "kayıplarımız"}
-{"id": "C03", "tur": "cozumleme", "sozcuk": "gönlümüzdeki"}
+{"id": "C03", "tur": "cozumleme", "sozcuk": "gönlümüzden"}
 {"id": "C04", "tur": "cozumleme", "sozcuk": "bekliyorlar"}
 {"id": "C05", "tur": "cozumleme", "sozcuk": "yurttaşlık"}
 EOF_JSONL
@@ -60,11 +60,12 @@ cat << 'EOF_ANS' > "$EXP/answers.json"
     "S09": {"sonuc": "söylüyor"},
     "S10": {"sonuc": "seçimde"},
     "C01": {"kok": "göz", "yapim_eki_var_mi": true, "ses_olaylari": ["unsuz_benzesmesi"]},
-    "C02": {"kok": "kayıp", "yapim_eki_var_mi": false, "ses_olaylari": ["unsuz_yumusamasi"]},
-    "C03": {"kok": "gönül", "yapim_eki_var_mi": true, "ses_olaylari": ["unlu_dusmesi"]},
+    "C02": {"kok": "kayıp", "yapim_eki_var_mi": false, "ses_olaylari": []},
+    "C03": {"kok": "gönül", "yapim_eki_var_mi": false, "ses_olaylari": ["unlu_dusmesi"]},
     "C04": {"kok": "bekle", "yapim_eki_var_mi": false, "ses_olaylari": ["unlu_daralmasi"]},
     "C05": {"kok": "yurt", "yapim_eki_var_mi": true, "ses_olaylari": ["unsuz_benzesmesi"]}
   },
+  "imla_korunacak": ["kurumumuzun", "gerçekleştirdiği", "altyapı geçişinde", "eksiksiz yerine getirdi", "bellek sızıntısı", "tespit edildi", "devre dışı kaldı", "günlük kayıtları", "uyarı mesajının", "loglanmadığı", "teknik ekip", "yapılandırma dosyasından", "yayımladığı", "güncel terim kılavuzuna", "dokümantasyonda", "eksiklikler", "nöbetçi mühendisler", "itibarıyla", "normale döndürdü"],
   "imla_zorunlu": [
     "herkes",
     "birçok",

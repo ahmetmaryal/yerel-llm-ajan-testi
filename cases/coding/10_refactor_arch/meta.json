@@ -11,5 +11,8 @@
   ],
   "max_score": 100,
   "suite": "coding",
-  "weight": 2.0
+  "weight": 2.0,
+  "protected_files": [
+    "tests/test_billing.py"
+  ]
 }

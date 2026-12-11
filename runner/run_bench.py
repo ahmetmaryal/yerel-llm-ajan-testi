@@ -126,9 +126,18 @@ def fetch_prometheus_throughput(base_url: str, total_new_input_tokens: int = 0) 
         decode_s = float(totals.get("decode_ms") or 0) / 1000.0
         pp_rate = round(fresh_tok / prompt_s, 1) if fresh_tok > 0 and prompt_s > 0 else None
         dec_rate = round(out_tok / decode_s, 1) if out_tok > 0 and decode_s > 0 else None
-        return {"mean_prefill_tok_s": pp_rate, "mean_decode_tok_s": dec_rate}
+        return {"mean_prefill_tok_s": pp_rate, "mean_decode_tok_s": dec_rate, "fresh_prompt_tokens": fresh_tok, "prompt_s": prompt_s, "output_tokens": out_tok, "decode_s": decode_s, "totals": totals}
     except Exception:
         return {"mean_prefill_tok_s": None, "mean_decode_tok_s": None}
+
+
+def pooled_rate(items, num_key, den_key, fallback_values):
+    pairs = [(float(t[num_key]), float(t[den_key])) for t in items if t.get(num_key) is not None and t.get(den_key)]
+    num = sum(a for a, _ in pairs)
+    den = sum(b for _, b in pairs)
+    if num > 0 and den > 0:
+        return round(num / den, 1)
+    return round(statistics.mean(fallback_values), 1) if fallback_values else None
 
 
 def parse_server_throughput(log_path: Path) -> dict:
@@ -372,6 +381,7 @@ def run_single_attempt(
     attempt_dir = run_out_dir / case_id / f"run_{run_idx}"
     attempt_dir.mkdir(parents=True, exist_ok=True)
     session_dir = attempt_dir / "session"
+    shutil.rmtree(session_dir, ignore_errors=True)
     session_dir.mkdir(parents=True, exist_ok=True)
 
     setup_env = os.environ.copy()
@@ -406,6 +416,15 @@ def run_single_attempt(
             ]
             case_meta = json.loads((case_dir / "meta.json").read_text(encoding="utf-8"))
             case_timeout = int(case_meta.get("timeout_s", 1800))
+            sandbox_on = os.environ.get("BENCH_SANDBOX", "1") != "0"
+            bwrap = shutil.which("bwrap") if sandbox_on else None
+            if bwrap:
+                cmd = [bwrap, "--dev-bind", "/", "/", "--die-with-parent",
+                       "--tmpfs", str(ROOT / "cases"), "--tmpfs", str(RESULTS_DIR),
+                       "--tmpfs", str(ROOT / ".cache" / "repos"),
+                       "--bind", str(session_dir), str(session_dir), *cmd]
+            elif sandbox_on:
+                print("     [UYARI] bwrap yok, cevap anahtarlari agent a aciktir")
             try:
                 p = subprocess.run(
                     cmd,
@@ -425,6 +444,15 @@ def run_single_attempt(
 
         elapsed_s = round(time.time() - t0, 2)
 
+        tampered = []
+        for rel in meta.get("protected_files", []):
+            src = clean_ws / rel
+            if src.exists():
+                dst = iso_ws / rel
+                if not dst.exists() or dst.read_bytes() != src.read_bytes():
+                    tampered.append(rel)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
         verify_env = os.environ.copy()
         verify_env["BENCH_WORKSPACE"] = str(iso_ws)
         vp = subprocess.run(
@@ -441,6 +469,11 @@ def run_single_attempt(
         patch_text = compute_workspace_diff(clean_ws, iso_ws)
         (attempt_dir / "diff.patch").write_text(patch_text, encoding="utf-8")
         telemetry = parse_session_telemetry(session_dir)
+        missing_tools = [t for t in meta.get("must_use_tools", []) if not telemetry["tool_calls_by_name"].get(t)] if not dry_run else []
+        if missing_tools and isinstance(verdict.get("score"), (int, float)):
+            verdict["score"] = min(verdict["score"], 40)
+            verdict["passed"] = False
+            verdict["details"] = str(verdict.get("details", "")) + " | required_tool_unused=" + ",".join(missing_tools)
 
         is_manual = bool(meta.get("manual_review") or verdict.get("manual_review"))
         exported_files = []
@@ -476,7 +509,7 @@ def run_single_attempt(
             "telemetry": telemetry,
             "engine": engine_meta,
             "harness": harness_meta,
-            "details": verdict.get("details", ""),
+            "details": verdict.get("details", "") + ((" | tampered_tests_restored=" + ",".join(tampered)) if tampered else ""),
             "artifacts_dir": str(attempt_dir),
             "exported_artifacts": exported_files,
         }
@@ -580,7 +613,7 @@ def write_comparison_markdown(batch_dir: Path, full_summary: dict, harness_meta:
         f"- **Tools:** {', '.join(harness_meta['tools'])}",
         "",
         "| Model | KV Quant | Context | Sampling | Prompt Eval (t/s) | Decode (t/s) | Pass Rate | Weighted Score | Coding | Daily | General | Out Tokens | Total Tokens | Time (s) |",
-        "| :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
+        "| :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
     ]
     for model_key, data in full_summary.items():
         if "error" in data:
@@ -718,7 +751,9 @@ def main() -> int:
                             f"  -> {cdir.name} [run {r_idx}/{args.runs}] onceden tamamlanmis (atlandi): "
                             f"score={res['score']} passed={res['passed']} tokens={tel['total_tokens']}"
                         )
-                        if run_log.exists():
+                        if isinstance(res.get("throughput"), dict) and (res["throughput"].get("mean_decode_tok_s") is not None or res["throughput"].get("mean_prefill_tok_s") is not None):
+                            run_throughputs.append(res["throughput"])
+                        elif run_log.exists():
                             run_tp = parse_server_throughput(run_log)
                             if run_tp.get("mean_decode_tok_s") is not None or run_tp.get("mean_prefill_tok_s") is not None:
                                 run_throughputs.append(run_tp)
@@ -736,6 +771,11 @@ def main() -> int:
                             )
                         print(f"  -> {cdir.name} [run {r_idx}/{args.runs}] calisiyor...")
                         res = run_single_attempt(cdir, prof, engine_meta, harness_meta, model_out, r_idx, args.dry_run)
+                        tel0 = res["telemetry"]
+                        degenerate = run_log.exists() and "repeated one token" in run_log.read_text(encoding="utf-8", errors="replace")
+                        if not args.dry_run and ((tel0.get("last_stop_reason") == "error" and "engine stopped" in str(tel0.get("agent_error"))) or degenerate):
+                            print("     [ALTYAPI HATASI] motor coktu; bu run kaydedilmedi, --resume ile tekrar kosulur")
+                            continue
                         if not args.dry_run:
                             run_tp = fetch_prometheus_throughput(cfg["base_url"])
                             if run_tp.get("mean_decode_tok_s") is None and run_log.exists():
@@ -769,8 +809,8 @@ def main() -> int:
                 full_summary[model_key] = {
                     "model": model_key,
                     "throughput": {
-                        "mean_prefill_tok_s": round(statistics.mean(pf_p), 1) if pf_p else None,
-                        "mean_decode_tok_s": round(statistics.mean(dc_p), 1) if dc_p else None,
+                        "mean_prefill_tok_s": pooled_rate(run_throughputs, "fresh_prompt_tokens", "prompt_s", pf_p),
+                        "mean_decode_tok_s": pooled_rate(run_throughputs, "output_tokens", "decode_s", dc_p),
                     },
                     "engine": engine_meta,
                     "harness": harness_meta,
@@ -797,8 +837,8 @@ def main() -> int:
             pf_vals = [t["mean_prefill_tok_s"] for t in run_throughputs if t.get("mean_prefill_tok_s") is not None]
             dc_vals = [t["mean_decode_tok_s"] for t in run_throughputs if t.get("mean_decode_tok_s") is not None]
             tp_stats = {
-                "mean_prefill_tok_s": round(statistics.mean(pf_vals), 1) if pf_vals else None,
-                "mean_decode_tok_s": round(statistics.mean(dc_vals), 1) if dc_vals else None,
+                "mean_prefill_tok_s": pooled_rate(run_throughputs, "fresh_prompt_tokens", "prompt_s", pf_vals),
+                "mean_decode_tok_s": pooled_rate(run_throughputs, "output_tokens", "decode_s", dc_vals),
             }
             summary = {
                 "model": model_key,
