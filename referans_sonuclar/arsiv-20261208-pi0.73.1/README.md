@@ -1,0 +1,1 @@
+Bu tablolar pi 0.73.1, eski doğrulayıcılar ve log-parse ile hesaplanan şişkin prefill hızıyla üretildi; güncel değildir. Geçerli sonuçlar yeni batch tamamlanınca referans_sonuclar/ryzen5600_rx6700xt dizinine eklenir.
