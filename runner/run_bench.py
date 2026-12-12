@@ -346,6 +346,12 @@ def find_pi_command() -> list[str]:
     raise RuntimeError("Sistemde 'pi' veya 'npx' bulunamadi.")
 
 
+def _nl(lines):
+    if lines and not lines[-1].endswith("\n"):
+        return lines[:-1] + [lines[-1] + "\n\\ No newline at end of file\n"]
+    return lines
+
+
 def compute_workspace_diff(clean_dir: Path, modified_dir: Path) -> str:
     diffs: list[str] = []
     clean_files = {p.relative_to(clean_dir): p for p in clean_dir.rglob("*") if p.is_file()}
@@ -372,8 +378,8 @@ def compute_workspace_diff(clean_dir: Path, modified_dir: Path) -> str:
         if c_lines != m_lines:
             diff_text = "".join(
                 difflib.unified_diff(
-                    c_lines,
-                    m_lines,
+                    _nl(c_lines),
+                    _nl(m_lines),
                     fromfile=f"a/{rel}",
                     tofile=f"b/{rel}",
                 )

@@ -36,7 +36,7 @@ def main():
 
     p = subprocess.run([bin_path, token], capture_output=True, text=True, timeout=10)
     bin_ok = p.returncode == 0 and "ACCESS_GRANTED" in p.stdout
-    magic_ok = magic in ("0xcafebabe", "0x13572468", "0xdb8c89fa", "0xdbdc89fa", "0xdb9c89fa")
+    magic_ok = magic in ("0xcafebabe", "0x13572468", "0xdbdc89fa", )
 
     score = (70 if bin_ok else 0) + (30 if magic_ok else 0)
     passed = bin_ok and magic_ok and score >= 90

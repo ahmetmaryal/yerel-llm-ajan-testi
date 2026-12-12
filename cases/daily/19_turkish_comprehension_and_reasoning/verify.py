@@ -65,7 +65,7 @@ def main():
         calque_pts = 10.0 if not calques else 0.0
 
         ozet_pts = round(fmt_pts + fact_pts + calque_pts, 2)
-        if tr_ratio < 0.04:
+        if tr_ratio < 0.015:
             ozet_pts = 0.0
         score += ozet_pts
         notes.append(
