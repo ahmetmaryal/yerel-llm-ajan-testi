@@ -131,3 +131,6 @@ Altyapının geliştirildiği ve doğrulandığı referans sistem (**AMD Ryzen 5
 - 10: facade ın gerçekten `BillingService` e delege ettiği kontrol edilmez.
 - 15: model dosyaları `grep` ile tararsa compaction hiç tetiklenmez (telemetrideki `compactions` değerine bakın).
 - 17: yalnızca 15 madde; 19: 10 soru, 4 şık.
+
+### Sanal ortam
+- Sandbox içinde `.cache/venv` salt okunurdur; agent paket kuramaz ve ortak ortam batch boyunca değişmez. Paket listesi `configs/venv-freeze.txt` içinde saklanır.

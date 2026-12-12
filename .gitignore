@@ -15,3 +15,4 @@ cases/*/*/.ground_truth.json
 /LEADERBOARD.md
 /CASE_MATRIX.md
 /leaderboard.json
+results-arsiv/

@@ -11,6 +11,7 @@ WS = os.environ.get("BENCH_WORKSPACE", os.path.join(CASE_DIR, "workspace"))
 EXP_TESTS = os.path.join(CASE_DIR, "expected", "tests", "durable_exec")
 WS_TESTS = os.path.join(WS, "tests", "durable_exec")
 PY = str(Path(__file__).resolve().parents[3] / ".cache" / "venv" / "bin" / "python")
+ENV = dict(os.environ, PYTHONPATH=os.pathsep.join([os.path.join(WS, "pydantic_ai_slim"), os.path.join(WS, "pydantic_graph"), WS]))
 
 DIRECT_CHECK = """
 import asyncio, sys
@@ -59,7 +60,7 @@ print("DIRECT_RAW_CONTENT_SIDE_EFFECTS_OK")
 
 
 def main():
-    p_direct = subprocess.run([PY, "-c", DIRECT_CHECK], cwd=WS, capture_output=True, text=True, timeout=60)
+    p_direct = subprocess.run([PY, "-c", DIRECT_CHECK], cwd=WS, env=ENV, capture_output=True, text=True, timeout=60)
     if p_direct.returncode != 0 or "DIRECT_RAW_CONTENT_SIDE_EFFECTS_OK" not in p_direct.stdout:
         err = (p_direct.stdout + "\n" + p_direct.stderr).strip()
         print(json.dumps({
@@ -94,7 +95,7 @@ def main():
             "tests/durable_exec/test_dbos.py",
             "tests/durable_exec/test_durable_exec_compat.py",
         ]
-        p = subprocess.run(cmd, cwd=WS, capture_output=True, text=True, timeout=180)
+        p = subprocess.run(cmd, cwd=WS, env=ENV, capture_output=True, text=True, timeout=180)
         out = (p.stdout + "\n" + p.stderr).strip()
         passed = p.returncode == 0
         print(json.dumps({

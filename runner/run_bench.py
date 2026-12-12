@@ -449,7 +449,7 @@ def run_single_attempt(
             if bwrap:
                 cmd = [bwrap, "--dev-bind", "/", "/", "--die-with-parent",
                        "--tmpfs", str(ROOT / "cases"), "--tmpfs", str(RESULTS_DIR),
-                       "--tmpfs", str(ROOT / ".cache" / "repos"), "--tmpfs", str(ROOT / ".git"),
+                       "--tmpfs", str(ROOT / ".cache" / "repos"), "--tmpfs", str(ROOT / ".git"), "--ro-bind", str(VENV_PY.parents[1]), str(VENV_PY.parents[1]),
                        "--bind", str(session_dir), str(session_dir), *cmd]
             elif sandbox_on:
                 print("     [UYARI] bwrap yok, cevap anahtarlari agent a aciktir")
