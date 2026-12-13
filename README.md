@@ -136,3 +136,9 @@ Altyapının geliştirildiği ve doğrulandığı referans sistem (**AMD Ryzen 5
 - Sandbox içinde `.cache/venv` salt okunurdur; agent paket kuramaz ve ortak ortam batch boyunca değişmez. Paket listesi `configs/venv-freeze.txt` içinde saklanır.
 - Case 01 ve 02 için çalışma alanındaki paketler ortamda kurulu değildir; komutlar `PYTHONPATH` ile çalışma alanı kodunu göstermelidir (promptlarda yazılıdır). PYTHONPATH gerekir.
 - Profiller 4096 ve 16384 maxTokens ile koşar; maxTokens ablasyonu (referans_sonuclar/ryzen5600_rx6700xt/KOSU-NOTLARI.md) sistematik bir fark göstermedi, tek run gürültüsü daha büyüktür.
+
+## Kullanım
+- Koşu: `fish scripts/gece.fish [RUN_SAYISI] [BATCH_ADI]` (BATCH_ADI verilirse o batche run eklenir; çökmeler otomatik tamamlanır).
+- Manuel senaryo 18 puanları: `results/<batch>/<model>/18_voxel_pagoda_3d/run_N/manual_score.json`.
+- Yayın: `fish scripts/yayinla.fish <batch>` (tabloları üretir, `referans_sonuclar/` altına kopyalar, commit ve push yapar).
+- Yeni batch öncesi `cases`, `runner`, `configs` commitli olmalı.
