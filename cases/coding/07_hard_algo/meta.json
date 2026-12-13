@@ -4,5 +4,8 @@
   "timeout_s": 900,
   "expected_context_tier": "32k",
   "suite": "coding",
-  "weight": 2.5
+  "weight": 2.5,
+  "tags": [
+    "eleme"
+  ]
 }

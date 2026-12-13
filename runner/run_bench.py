@@ -732,7 +732,7 @@ def main() -> int:
         filtered = []
         for d in all_cases:
             m = json.loads((d / "meta.json").read_text(encoding="utf-8"))
-            if d.name in wanted or m.get("id") in wanted or m.get("suite") in wanted:
+            if d.name in wanted or m.get("id") in wanted or m.get("suite") in wanted or bool(wanted & set(m.get("tags", []))):
                 filtered.append(d)
         all_cases = filtered
 

@@ -229,6 +229,31 @@ def build_leaderboard(bench_root: Path) -> None:
 
 
 
+def refresh_comparisons(root: Path) -> None:
+    results_dir = root / "results"
+    if not results_dir.exists():
+        return
+    marker = "## Manuel Inceleme Senaryolari"
+    for batch_dir in sorted(results_dir.iterdir()):
+        comp = batch_dir / "comparison.md"
+        if not batch_dir.is_dir() or not comp.exists():
+            continue
+        rows = []
+        for ms in sorted(batch_dir.glob("*/*/run_*/manual_score.json")):
+            try:
+                d = json.loads(ms.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            sc = d.get("score")
+            puan = ("**" + str(sc) + "**") if sc is not None else "Bekliyor"
+            rows.append(f"| `{ms.parts[-4]}` | `{ms.parts[-3]}` | {ms.parts[-2]} | {puan} | {d.get('note') or ''} |")
+        txt = comp.read_text(encoding="utf-8").split(marker)[0].rstrip() + "\n"
+        if rows:
+            txt += "\n" + marker + " (Ana Skora Dahil Degil)\n\n" + "| Model | Senaryo | Run | Puan | Not |\n" + "| :--- | :--- | :---: | :---: | :--- |\n" + "\n".join(rows) + "\n"
+        comp.write_text(txt, encoding="utf-8")
+
+
+
 def append_case_matrix():
     import json
     from collections import defaultdict
@@ -313,16 +338,16 @@ def append_case_matrix():
             "",
             "## Manuel Inceleme Senaryolari (Kisisel Degerlendirme - Genel Ortalamaya Dahil Degil)",
             "",
-            "| Model | Senaryo | Run | Puan | Cikti Dosyasi | Puan Dosyasi | Not |",
-            "| :--- | :--- | :---: | :---: | :--- | :--- | :--- |",
+            "| Model | Senaryo | Run | Puan | Not |",
+            "| :--- | :--- | :---: | :---: | :--- |",
         ]
         if manual_entries:
             for (m, c, r), (sc, note, art_p, ms_p) in sorted(manual_entries.items()):
                 sc_s = f"**{sc}**" if sc is not None else "Bekliyor"
-                m_lines.append(f"| `{m}` | `{c}` | {r} | {sc_s} | `{art_p}` | `{ms_p}` | {note} |")
+                m_lines.append(f"| `{m}` | `{c}` | {r} | {sc_s} | {note} |")
         else:
             for p in manual_case_dirs:
-                m_lines.append(f"| - | `{p.name}` | - | Henuz kosulmadi | - | - | - |")
+                m_lines.append(f"| - | `{p.name}` | - | Henuz kosulmadi | - |")
         manual_sec = "\n".join(m_lines) + "\n"
     block = "\n## Case Bazli Skor Matrisi\n\n" + "\n".join(rows) + "\n\n### Senaryo Kodlari\n" + legend + "\n" + manual_sec
 
@@ -340,4 +365,5 @@ if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1]
     build_leaderboard(root)
     print(f"Guncellendi: {root / 'LEADERBOARD.md'}")
+    refresh_comparisons(root)
     append_case_matrix()

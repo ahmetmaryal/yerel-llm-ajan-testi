@@ -13,5 +13,8 @@
   "weight": 2.0,
   "must_use_tools": [
     "rea"
+  ],
+  "tags": [
+    "eleme"
   ]
 }

@@ -13,5 +13,8 @@
   "weight": 2.5,
   "protected_files": [
     "tests/test_pool.py"
+  ],
+  "tags": [
+    "eleme"
   ]
 }

@@ -9,5 +9,8 @@
   ],
   "max_score": 100,
   "suite": "daily",
-  "weight": 2.0
+  "weight": 2.0,
+  "tags": [
+    "eleme"
+  ]
 }
