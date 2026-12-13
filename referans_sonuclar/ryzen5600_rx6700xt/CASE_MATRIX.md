@@ -2,6 +2,10 @@
 
 | Model | 01 | 02 | 03 | 04 | 05 | 06 | 07 | 08 | 09 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 19 | Ort. Skor |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `inkling2mini-gsq-rco-iq3s-64k` | 100 | 0 | 85 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 0 | 100 | **88.1** (18/18) |
+| `groot-q4km-64k` | 100 | 0 | 65 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 8 | 70 | **85.7** (18/18) |
+| `groot-64k` | 100 | 0 | 55 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 9 | 70 | **85.2** (18/18) |
+| `gemma4-q4kxl-64k` | 100 | 0 | 60 | 100 | 0 | 100 | 50 | 100 | 100 | 100 | 100 | 0 | 75 | 100 | 100 | 100 | 85 | 100 | **76.1** (18/18) |
 
 ### Senaryo Kodlari
 - **01**: `01_detail_code` (coding)
@@ -27,4 +31,7 @@
 
 | Model | Senaryo | Run | Puan | Cikti Dosyasi | Puan Dosyasi | Not |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- |
-| - | `18_voxel_pagoda_3d` | - | Henuz kosulmadi | - | - | - |
+| `gemma4-q4kxl-64k` | `18_voxel_pagoda_3d` | run_1 | Bekliyor | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/gemma4-q4kxl-64k/18_voxel_pagoda_3d/run_1/artifacts/pagoda.html` | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/gemma4-q4kxl-64k/18_voxel_pagoda_3d/run_1/manual_score.json` |  |
+| `groot-64k` | `18_voxel_pagoda_3d` | run_1 | Bekliyor | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/groot-64k/18_voxel_pagoda_3d/run_1/artifacts/pagoda.html` | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/groot-64k/18_voxel_pagoda_3d/run_1/manual_score.json` |  |
+| `groot-q4km-64k` | `18_voxel_pagoda_3d` | run_1 | Bekliyor | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/groot-q4km-64k/18_voxel_pagoda_3d/run_1/artifacts/pagoda.html` | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/groot-q4km-64k/18_voxel_pagoda_3d/run_1/manual_score.json` |  |
+| `inkling2mini-gsq-rco-iq3s-64k` | `18_voxel_pagoda_3d` | run_1 | Bekliyor | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/inkling2mini-gsq-rco-iq3s-64k/18_voxel_pagoda_3d/run_1/artifacts/pagoda.html` | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/inkling2mini-gsq-rco-iq3s-64k/18_voxel_pagoda_3d/run_1/manual_score.json` |  |

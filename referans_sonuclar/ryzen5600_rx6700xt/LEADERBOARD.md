@@ -1,22 +1,34 @@
 # Local Agent Bench - Genel Liderlik Tablosu
 
-- **Son Guncelleme:** 2026-12-13 06:42:18
-- **Toplam Kayitli Kosu:** 0
+- **Son Guncelleme:** 2026-12-13 12:23:05
+- **Toplam Kayitli Kosu:** 4
 
 ## Model Bazli En Guncel Sonuclar
 
 | Model | Tarih | KV | Context | Prefill (t/s) | Decode (t/s) | Pass Rate | Agirlikli Skor | Coding | Daily | General | Ort. Out Token | Ort. Toplam Token | Ort. Sure (s) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| inkling2mini-gsq-rco-iq3s-64k | 2026-12-13 07:02 (18/18) | q8_0 | 65536 | 284.1 | 41.0 | 15/18 (83.3%) | **87.7** | 88.4 | 75.0 | 96.2 | 5392 | 218013 | 201.2 |
+| groot-q4km-64k | 2026-12-13 07:02 (18/18) | q8_0 | 65536 | 364.2 | 72.6 | 14/18 (77.8%) | **85.3** | 88.4 | 69.5 | 91.2 | 10337 | 366007 | 220.4 |
+| groot-64k | 2026-12-13 07:02 (18/18) | q8_0 | 65536 | 190.8 | 71.7 | 14/18 (77.8%) | **84.7** | 88.4 | 69.8 | 88.8 | 10585 | 340004 | 234.2 |
+| gemma4-q4kxl-64k | 2026-12-13 07:02 (18/18) | int8 | 65536 | 262.0 | 64.0 | 12/18 (66.7%) | **73.9** | 58.1 | 96.2 | 90.0 | 10760 | 338254 | 260.6 |
 
 ## Tum Kosu Gecmisi
 
 | Tarih | Model | Case | KV | Context | Prefill (t/s) | Decode (t/s) | Pass Rate | Agirlikli Skor | Coding | Daily | General | Ort. Out Token | Ort. Sure (s) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| 2026-12-13 07:02 | inkling2mini-gsq-rco-iq3s-64k | 19 | q8_0 | 65536 | 284.1 | 41.0 | 15/18 (83.3%) | 87.7 | 88.4 | 75.0 | 96.2 | 5392 | 201.2 |
+| 2026-12-13 07:02 | groot-q4km-64k | 19 | q8_0 | 65536 | 364.2 | 72.6 | 14/18 (77.8%) | 85.3 | 88.4 | 69.5 | 91.2 | 10337 | 220.4 |
+| 2026-12-13 07:02 | groot-64k | 19 | q8_0 | 65536 | 190.8 | 71.7 | 14/18 (77.8%) | 84.7 | 88.4 | 69.8 | 88.8 | 10585 | 234.2 |
+| 2026-12-13 07:02 | gemma4-q4kxl-64k | 19 | int8 | 65536 | 262.0 | 64.0 | 12/18 (66.7%) | 73.9 | 58.1 | 96.2 | 90.0 | 10760 | 260.6 |
 
 ## Case Bazli Skor Matrisi
 
 | Model | 01 | 02 | 03 | 04 | 05 | 06 | 07 | 08 | 09 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 19 | Ort. Skor |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `inkling2mini-gsq-rco-iq3s-64k` | 100 | 0 | 85 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 0 | 100 | **88.1** (18/18) |
+| `groot-q4km-64k` | 100 | 0 | 65 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 8 | 70 | **85.7** (18/18) |
+| `groot-64k` | 100 | 0 | 55 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 9 | 70 | **85.2** (18/18) |
+| `gemma4-q4kxl-64k` | 100 | 0 | 60 | 100 | 0 | 100 | 50 | 100 | 100 | 100 | 100 | 0 | 75 | 100 | 100 | 100 | 85 | 100 | **76.1** (18/18) |
 
 ### Senaryo Kodlari
 - **01**: `01_detail_code` (coding)
@@ -42,4 +54,7 @@
 
 | Model | Senaryo | Run | Puan | Cikti Dosyasi | Puan Dosyasi | Not |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- |
-| - | `18_voxel_pagoda_3d` | - | Henuz kosulmadi | - | - | - |
+| `gemma4-q4kxl-64k` | `18_voxel_pagoda_3d` | run_1 | Bekliyor | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/gemma4-q4kxl-64k/18_voxel_pagoda_3d/run_1/artifacts/pagoda.html` | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/gemma4-q4kxl-64k/18_voxel_pagoda_3d/run_1/manual_score.json` |  |
+| `groot-64k` | `18_voxel_pagoda_3d` | run_1 | Bekliyor | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/groot-64k/18_voxel_pagoda_3d/run_1/artifacts/pagoda.html` | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/groot-64k/18_voxel_pagoda_3d/run_1/manual_score.json` |  |
+| `groot-q4km-64k` | `18_voxel_pagoda_3d` | run_1 | Bekliyor | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/groot-q4km-64k/18_voxel_pagoda_3d/run_1/artifacts/pagoda.html` | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/groot-q4km-64k/18_voxel_pagoda_3d/run_1/manual_score.json` |  |
+| `inkling2mini-gsq-rco-iq3s-64k` | `18_voxel_pagoda_3d` | run_1 | Bekliyor | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/inkling2mini-gsq-rco-iq3s-64k/18_voxel_pagoda_3d/run_1/artifacts/pagoda.html` | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/inkling2mini-gsq-rco-iq3s-64k/18_voxel_pagoda_3d/run_1/manual_score.json` |  |
