@@ -134,3 +134,4 @@ Altyapının geliştirildiği ve doğrulandığı referans sistem (**AMD Ryzen 5
 
 ### Sanal ortam
 - Sandbox içinde `.cache/venv` salt okunurdur; agent paket kuramaz ve ortak ortam batch boyunca değişmez. Paket listesi `configs/venv-freeze.txt` içinde saklanır.
+- Case 01 ve 02 için çalışma alanındaki paketler ortamda kurulu değildir; komutlar `PYTHONPATH` ile çalışma alanı kodunu göstermelidir (promptlarda yazılıdır). PYTHONPATH gerekir.

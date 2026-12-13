@@ -144,7 +144,6 @@ sqlparse==0.6.1
 sse-starlette==3.7.1
 starlette==1.10.0
 tavily-python==0.8.5
--e file:///tmp/bench_02_ctx35k_code_r1_1rfbzt5i/workspace
 tiktoken==0.14.0
 trio==0.35.0
 truststore==0.10.5
