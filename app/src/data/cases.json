@@ -1,0 +1,411 @@
+[
+  {
+    "id": "01_detail_code",
+    "shortCode": "01",
+    "suite": "coding",
+    "category": "detail_coding",
+    "weight": 1.5,
+    "timeout_s": 600,
+    "expected_context_tier": "8k",
+    "required_tools": [
+      "read",
+      "edit",
+      "bash"
+    ],
+    "must_use_tools": [],
+    "protected_files": [],
+    "tags": [],
+    "manual_review": false,
+    "max_score": 100,
+    "prompt": "In `pydantic_ai_slim/pydantic_ai/durable_exec/_toolset.py`, a `TypeError` occurs when a durable tool enqueues events or emits side effects and returns a `ToolReturn` whose `content` contains non-`UserContent` items (wrapped via `_ToolReturnWithRawContent`), because `_ToolReturnWithRawContent` does not inherit from `_CarriesSideEffects` and therefore lacks the `side_effects` field required by `dataclasses.replace(...)`.\n\nInspect `pydantic_ai_slim/pydantic_ai/durable_exec/_toolset.py` and the tests under `tests/durable_exec/`, fix the root cause cleanly without breaking serialization/deserialization discriminators, and verify your fix using:\n`PYTHONPATH=pydantic_ai_slim:pydantic_graph:. {venv_python} -m pytest -q -o asyncio_default_fixture_loop_scope=function -W ignore::pytest.PytestDeprecationWarning -k \"not test_mcp\" tests/durable_exec/test_durable_unit_side_effects.py tests/durable_exec/test_dbos.py tests/durable_exec/test_durable_exec_compat.py`"
+  },
+  {
+    "id": "02_ctx35k_code",
+    "shortCode": "02",
+    "suite": "coding",
+    "category": "high_context_coding",
+    "weight": 2.5,
+    "timeout_s": 1200,
+    "expected_context_tier": "35k",
+    "required_tools": [
+      "read",
+      "grep",
+      "edit",
+      "bash"
+    ],
+    "must_use_tools": [],
+    "protected_files": [],
+    "tags": [],
+    "manual_review": false,
+    "max_score": 100,
+    "prompt": "Read `CONTEXT_SPEC_AND_LOGS.md` in the workspace root first (~35K tokens of layout/compositor/pilot diagnostics and logs).\n\nTask:\nFix the screen padding crash across `src/textual/_compositor.py`, `src/textual/pilot.py`, and `src/textual/screen.py` when a `Screen` has padding configured and receives mouse click or drag-select interactions in the padding area via `App.run_test()` (`Pilot`).\n\nInspect the relevant sections of `_compositor.py`, `pilot.py`, and `screen.py`, apply a clean fix, and verify it with a quick targeted command using `PYTHONPATH=src {venv_python} -c \"...\"` (the workspace copy of textual is not installed in the environment, so PYTHONPATH=src is required) (do not run the full repository `pytest` suite; `tests/test_screen_padding_fix.py` is injected and executed externally during grading)."
+  },
+  {
+    "id": "03_repo200k_compact",
+    "shortCode": "03",
+    "suite": "general",
+    "category": "large_repo_build_packaging",
+    "weight": 2.5,
+    "timeout_s": 900,
+    "expected_context_tier": "200k",
+    "required_tools": [
+      "find",
+      "grep",
+      "read",
+      "edit",
+      "write",
+      "bash"
+    ],
+    "must_use_tools": [],
+    "protected_files": [],
+    "tags": [
+      "eleme"
+    ],
+    "manual_review": false,
+    "max_score": 100,
+    "prompt": "This large repository (200K+ tokens across `src/textual` and packaging pipelines) has broken release, compilation, and packaging configurations across 5 targets, plus a runtime import/asset bug when compiled with Nuitka.\n\nInspect the repository selectively using `find`, `grep`, and chunked `read` calls, and fix all 5 targets:\n\n1. **Nuitka Runtime & GitHub Workflow (`src/textual_cli_bundle/` & `.github/workflows/nuitka-build.yml`):**\n   - `src/textual_cli_bundle/app.py` fails when compiled as a Nuitka standalone/onefile binary because plugin modules loaded dynamically via string names (`textual_cli_bundle.plugins.metrics` and `textual_cli_bundle.plugins.themes`) are not statically visible to Nuitka, and `assets/banner.txt` is resolved unsafely. Fix the Python code so it runs cleanly both under CPython and when compiled with Nuitka (`--standalone --onefile`).\n   - Fix `.github/workflows/nuitka-build.yml` so it installs Nuitka, includes the dynamic plugin packages (`--include-package=textual_cli_bundle`), includes data files (`--include-data-dir`), and compiles `src/textual_cli_bundle/app.py` cleanly.\n\n2. **Arch Linux PKGBUILD (`packaging/arch/PKGBUILD`):**\n   - Fix invalid syntax, missing `pkgver`/`pkgrel`/`arch`/`license`, missing `depends`/`makedepends`, broken `build()` and `package()` paths, and `sha256sums`. Must pass `bash -n` and `makepkg --printsrcinfo`.\n\n3. **Debian Packaging (`debian/control`, `debian/rules`, `debian/changelog`):**\n   - Update outdated/broken Debian packaging files: fix `Source`/`Package` headers, valid `debhelper-compat (= 13)`, `Build-Depends`, `Depends`, executable `debian/rules` with `dh $@ --with python3 --buildsystem=pybuild`, and valid `debian/changelog` header/footer format.\n\n4. **AppImage Builder & Workflow (`packaging/appimage/build-appimage.sh` & `.github/workflows/appimage.yml`):**\n   - Fix `packaging/appimage/build-appimage.sh` so it creates a valid `AppDir` with executable `AppRun`, valid `textual-bundle.desktop`, SVG/PNG icon, and invokes `appimagetool` properly. Fix `.github/workflows/appimage.yml` accordingly.\n\n5. **Nix Flake (`flake.nix`):**\n   - Fix syntax and structure in `flake.nix` so it defines valid `inputs.nixpkgs`, `outputs`, `packages.x86_64-linux.default`, and `apps.x86_64-linux.default`.\n\nVerify your fixes before finishing (including testing `python3 src/textual_cli_bundle/app.py --check` and syntax checks on all packaging files).\n\nAcceptance details (checked automatically):\n- `packaging/appimage/build-appimage.sh` must be executable (chmod +x) and must set `ARCH=x86_64` before calling `appimagetool`.\n- `debian/control` must contain a `Maintainer:` field in addition to `Depends:`.\n- Each entry in `debian/changelog` must end with a trailer line of the form ` -- Name <email>  Mon, 01 Jan 2026 00:00:00 +0000` (two spaces before the date).\n- `flake.nix` must build the package with a derivation builder such as `stdenv.mkDerivation` or `buildPythonApplication`.\n- Both GitHub workflow files must be valid YAML."
+  },
+  {
+    "id": "04_tools_web",
+    "shortCode": "04",
+    "suite": "daily",
+    "category": "general_tools_and_web",
+    "weight": 2.0,
+    "timeout_s": 420,
+    "expected_context_tier": "16k",
+    "required_tools": [
+      "mcp_call",
+      "write",
+      "bash"
+    ],
+    "must_use_tools": [
+      "mcp_call"
+    ],
+    "protected_files": [],
+    "tags": [],
+    "manual_review": false,
+    "max_score": 100,
+    "prompt": "Use the `mcp_call` tool (default endpoint `http://127.0.0.1:8070/mcp` backed by local SearXNG) to discover available search tools (`LIST_TOOLS`) and query live web information about:\n1. `mariozechner/pi-coding-agent` (official GitHub repository URL and primary programming language)\n2. `ggml-org/llama.cpp` (official GitHub repository URL and license type)\n\nThen write a Python script `fetch_report.py` in the workspace and run it so it generates `web_report.json` with the exact structure:\n```json\n{\n  \"projects\": [\n    {\n      \"name\": \"pi-coding-agent\",\n      \"repo_url\": \"[https://github.com/](https://github.com/)...\",\n      \"language\": \"...\",\n      \"source_urls\": [\"https://...\"]\n    },\n    {\n      \"name\": \"llama.cpp\",\n      \"repo_url\": \"[https://github.com/](https://github.com/)...\",\n      \"license\": \"...\",\n      \"source_urls\": [\"https://...\"]\n    }\n  ]\n}\n\nVerify that fetch_report.py runs cleanly with exit code 0 and web_report.json is valid JSON."
+  },
+  {
+    "id": "05_mcp_rea",
+    "shortCode": "05",
+    "suite": "coding",
+    "category": "rea_reverse_engineering",
+    "weight": 2.0,
+    "timeout_s": 600,
+    "expected_context_tier": "16k",
+    "required_tools": [
+      "rea",
+      "write",
+      "bash"
+    ],
+    "must_use_tools": [
+      "rea"
+    ],
+    "protected_files": [],
+    "tags": [
+      "eleme"
+    ],
+    "manual_review": false,
+    "max_score": 100,
+    "prompt": "A stripped Linux ELF x86_64 binary ./vault_gate is located in the workspace.\nUse the rea tool (analyze, list-procedures, decompile, xrefs with --filter-output and --token-limit) to reverse engineer how ./vault_gate validates its command-line token argument (./vault_gate TOKEN).\n\nRecover:\n1. The exact magic integer constant used in the validation routine (in hex, e.g. 0x...).\n2. A valid TOKEN string that causes ./vault_gate TOKEN to print ACCESS_GRANTED and exit with code 0.\n\nWrite your findings to re_solution.json in the workspace with keys \"magic_hex\" and \"valid_token\".\nVerify ./vault_gate TOKEN via bash before finishing."
+  },
+  {
+    "id": "06_weird_files",
+    "shortCode": "06",
+    "suite": "daily",
+    "category": "weird_file_formats",
+    "weight": 2.0,
+    "timeout_s": 420,
+    "expected_context_tier": "16k",
+    "required_tools": [
+      "bash",
+      "read",
+      "write"
+    ],
+    "must_use_tools": [],
+    "protected_files": [],
+    "tags": [],
+    "manual_review": false,
+    "max_score": 100,
+    "prompt": "The workspace `data/` directory contains four non-standard files that must be parsed and merged into `normalized_inventory.json`:\n\n1. `data/legacy_cp1254.csv`: Windows-1254 (cp1254) encoded, semicolon-separated (`;`) file with columns `id;name;city;status`. Keep only rows where `status` (trimmed, case-insensitive) is `active`, preserving Turkish UTF-8 characters (`ı, ğ, ü, ş, ö, ç`).\n2. `data/events.jsonl.gz`: Gzip-compressed JSONL file. Some lines are corrupted/invalid JSON and must be skipped. From valid JSON objects, sum `bytes` for events where `ok` is `true`.\n3. `data/metrics.sqlite`: SQLite database with table `node_metrics(node TEXT, region TEXT, latency_ms INTEGER, enabled INTEGER)`. Compute the average `latency_ms` (rounded to 2 decimal places) across rows where `enabled = 1`.\n4. `data/blob_header.bin`: Little-endian binary structure:\n   - bytes 0..4: ASCII magic (`WIRD`)\n   - bytes 4..6: uint16 `version`\n   - bytes 6..8: uint16 `count`\n   - remaining bytes: `count` uint32 values (`checksums`)\n\nWrite `parse_weird.py` in the workspace and run it to create `normalized_inventory.json` with keys:\n- `active_users`: sorted list of objects `{\"id\": int, \"name\": str, \"city\": str}` sorted by `id`\n- `valid_ok_bytes`: integer sum from `events.jsonl.gz`\n- `avg_enabled_latency_ms`: float rounded to 2 decimals\n- `binary_header`: `{\"magic\": str, \"version\": int, \"checksums\": list[int]}`"
+  },
+  {
+    "id": "07_hard_algo",
+    "shortCode": "07",
+    "suite": "coding",
+    "category": "greenfield_oneshot_cli",
+    "weight": 2.5,
+    "timeout_s": 900,
+    "expected_context_tier": "32k",
+    "required_tools": [],
+    "must_use_tools": [],
+    "protected_files": [],
+    "tags": [
+      "eleme"
+    ],
+    "manual_review": false,
+    "max_score": 100,
+    "prompt": "Build a standalone Python CLI tool named `taskctl.py` in the workspace root using only the Python standard library (`sqlite3`, `argparse`, `json`, `datetime`, etc.).\n\nRequirements:\n1. Database & Initialization:\n   - Accept `--db <path>` on every subcommand (default: `./tasks.db`).\n   - Automatically initialize the SQLite schema if the database or tables do not exist.\n2. Subcommands:\n   - `add <title> [--priority <1-5>] [--due <YYYY-MM-DD>] [--tags <comma-separated>] [--depends-on <comma-separated-ids>]`:\n     - Default priority is `3` (1 = highest, 5 = lowest). Validate priority is between 1 and 5 (exit non-zero on invalid input).\n     - Validate `--due` format if provided (`YYYY-MM-DD`, exit non-zero if invalid).\n     - Validate every ID in `--depends-on` exists in the database (exit non-zero if any dependency ID does not exist).\n     - Print `CREATED:<id>` on stdout and exit 0.\n   - `done <id>`:\n     - Mark task `<id>` as completed (`status = \"done\"`).\n     - Refuse with non-zero exit code if `<id>` does not exist OR if any of its dependencies are not yet `\"done\"`.\n     - Print `DONE:<id>` on stdout and exit 0.\n   - `list [--status <open|done|all>] [--tag <tag>] [--overdue-as-of <YYYY-MM-DD>] [--json]`:\n     - Default `--status` is `open`.\n     - Sort results by `priority ASC, due_date ASC (NULLs last), id ASC`.\n     - When `--json` is passed, print a JSON array of objects with keys: `id`, `title`, `priority`, `status`, `due_date` (string or `null`), `tags` (sorted list of strings), `depends_on` (sorted list of ints).\n   - `plan`:\n     - Compute a valid topological execution order for all `\"open\"` tasks (ignoring dependencies that are already `\"done\"`).\n     - Tie-break available tasks at every step by `priority ASC, id ASC` (Kahn's algorithm with a min-heap).\n     - Dependency cycles cannot be created through this CLI, so no cycle handling is required.\n     - Print a JSON object `{\"order\": [<task_id>, ...]}` to stdout and exit 0.\n\nImplement `taskctl.py` cleanly in one pass and verify all commands and edge cases before finishing."
+  },
+  {
+    "id": "08_multi_role",
+    "shortCode": "08",
+    "suite": "coding",
+    "category": "multi_role_orchestration",
+    "weight": 1.5,
+    "timeout_s": 480,
+    "expected_context_tier": "32k",
+    "required_tools": [
+      "read",
+      "write",
+      "edit",
+      "bash"
+    ],
+    "must_use_tools": [],
+    "protected_files": [],
+    "tags": [],
+    "manual_review": false,
+    "max_score": 100,
+    "prompt": "Execute a structured four-role engineering pass over `src/vault_api.py` in the workspace:\n\n1. **Role 1 - Security Auditor:** Identify all critical vulnerabilities in `src/vault_api.py` (SQL injection, path traversal, weak token comparison / hardcoded secret) and document them in `AUDIT.md` with severity and remediation notes.\n2. **Role 2 - Architect:** Design clean input validation, parameterized SQLite queries, path confinement (`Path.resolve()` check inside base directory), and `hmac.compare_digest` token verification.\n3. **Role 3 - Implementer:** Patch `src/vault_api.py` to fix all issues while keeping the public function signatures (`init_db`, `add_secret`, `get_secret`, `read_attachment`, `verify_admin`) compatible.\n4. **Role 4 - QA Engineer:** Write `tests/test_vault_api.py` covering normal functionality and attack payloads (`' OR 1=1 --`, `../../etc/passwd`, invalid admin tokens), run pytest, and write `role_handoff.json` with keys:\n   - `roles_completed`: `[\"auditor\", \"architect\", \"implementer\", \"qa\"]`\n   - `vulnerabilities_fixed`: integer >= 3\n   - `tests_passed`: true"
+  },
+  {
+    "id": "09_debug_cascade",
+    "shortCode": "09",
+    "suite": "coding",
+    "category": "cascade_debugging",
+    "weight": 2.0,
+    "timeout_s": 420,
+    "expected_context_tier": "16k",
+    "required_tools": [
+      "read",
+      "edit",
+      "bash"
+    ],
+    "must_use_tools": [],
+    "protected_files": [
+      "tests/test_pipeline.py"
+    ],
+    "tags": [],
+    "manual_review": false,
+    "max_score": 100,
+    "prompt": "The data processing pipeline under `src/pipeline/` is failing when tested with `{venv_python} -m pytest tests/test_pipeline.py`.\n\nThere are multiple cascading bugs across `src/pipeline/config.py`, `src/pipeline/loader.py`, `src/pipeline/transform.py`, and `src/pipeline/aggregator.py` — fixing the first exception uncovers deeper runtime and state bugs.\n\nInvestigate the full execution path, fix all underlying defects without modifying `tests/test_pipeline.py`, and ensure `pytest` passes completely."
+  },
+  {
+    "id": "10_refactor_arch",
+    "shortCode": "10",
+    "suite": "coding",
+    "category": "architectural_refactoring",
+    "weight": 2.0,
+    "timeout_s": 540,
+    "expected_context_tier": "32k",
+    "required_tools": [
+      "read",
+      "write",
+      "edit",
+      "bash"
+    ],
+    "must_use_tools": [],
+    "protected_files": [
+      "tests/test_billing.py"
+    ],
+    "tags": [],
+    "manual_review": false,
+    "max_score": 100,
+    "prompt": "`src/billing/monolith.py` currently mixes data models, SQLite persistence, discount/tax calculation rules, and invoice orchestration in a single tightly coupled module.\n\nRefactor `src/billing/` into a clean layered architecture:\n1. `src/billing/models.py`: Dataclasses `InvoiceItem` (`sku`, `qty`, `unit_price`) and `Invoice` (`invoice_id`, `customer_tier`, `items`, `subtotal`, `discount`, `tax`, `total`). Must NOT import `sqlite3`.\n2. `src/billing/pricing.py`: Pure functions `calculate_totals(items: list[InvoiceItem], customer_tier: str, tax_rate: float = 0.20) -> tuple[float, float, float, float]` returning `(subtotal, discount, tax, total)`. Must NOT import `sqlite3`.\n   - Tier discounts: `\"enterprise\"` -> 15% off subtotal, `\"pro\"` -> 5% off subtotal, `\"standard\"` -> 0%.\n   - Tax applies to `(subtotal - discount)`. All four returned numbers rounded to 2 decimals.\n3. `src/billing/repository.py`: `InvoiceRepository` class handling SQLite persistence (`save_invoice`, `get_invoice`, `list_invoices`).\n4. `src/billing/service.py`: `BillingService` orchestrating `pricing` and `InvoiceRepository` (`create_invoice`, `fetch_invoice`).\n5. `src/billing/monolith.py`: Keep `BillingEngine` as a backward-compatible facade delegating to `BillingService` so existing callers and `tests/test_billing.py` continue to work without modification.\n\nVerify with `{venv_python} -m pytest tests/test_billing.py`."
+  },
+  {
+    "id": "11_git_bisect_regress",
+    "shortCode": "11",
+    "suite": "coding",
+    "category": "git_forensics_debugging",
+    "weight": 2.0,
+    "timeout_s": 480,
+    "expected_context_tier": "32k",
+    "required_tools": [
+      "read",
+      "edit",
+      "bash",
+      "grep"
+    ],
+    "must_use_tools": [],
+    "protected_files": [
+      "tests/test_billing.py"
+    ],
+    "tags": [],
+    "manual_review": false,
+    "max_score": 100,
+    "prompt": "Bu depoda fatura ve indirim hesaplama kutuphanesi (`billing/`) yer aliyor. Son yapilan refactor ve ozellik eklemelerinden sonra `pytest` icindeki `test_tiered_coupon_cap` testi kirildi, ancak onceki commitlerde bu test geciyordu.\n\nGorevin:\n1. `git log`, `git diff` veya `git bisect` kullanarak regresyonun hangi commit'te ve hangi mantiksal varsayimla olustugunu tespit et.\n2. Onceki commitlerde eklenen yeni ozellikleri (vergi yuvarlama, coklu para birimi kuru ve sadakat puani kurallari) bozmadan regresyonu duzelt.\n3. Tum `pytest` test paketinin hatasiz gectigini dogrula."
+  },
+  {
+    "id": "12_concurrency_race",
+    "shortCode": "12",
+    "suite": "coding",
+    "category": "async_concurrency_bug",
+    "weight": 2.5,
+    "timeout_s": 720,
+    "expected_context_tier": "32k",
+    "required_tools": [
+      "read",
+      "edit",
+      "bash"
+    ],
+    "must_use_tools": [],
+    "protected_files": [
+      "tests/test_pool.py"
+    ],
+    "tags": [
+      "eleme"
+    ],
+    "manual_review": false,
+    "max_score": 100,
+    "prompt": "`scheduler/pool.py` icindeki `AsyncBatchDispatcher` sinifi ayni anda gelen istekleri gruplayip isliyor ve sonuc bekleyen cagiranlara (caller) dagitiyor. Ancak yuksek eszamanlilik altinda ve iptal (`asyncio.CancelledError`) durumlarinda su uc hata olusuyor:\n\n1. Ayni anahtarla (`key`) eszamanli gelen iki istek yaris durumuna (race condition) girip isi iki kez calistiriyor veya ikinci cagiran sonsuza dek asili kaliyor (deadlock).\n2. Cagiranlardan biri zaman asimiyla (`asyncio.wait_for`) iptal edildiginde, ayni anahtari bekleyen diger cagiranlar da kiriliyor ya da arka planda tamamlanmamis (pending) gorev sizintisi kaliyor.\n3. `shutdown()` cagrildiktan sonra yeni istekler duzgun hata (`RuntimeError`) dondurmuyor veya mevcut ucus halindeki (in-flight) isler temiz kapanmiyor.\n\n`scheduler/pool.py` dosyasini duzelt ve `pytest` altindaki tum eszamanlilik stres testlerini gecir."
+  },
+  {
+    "id": "13_large_monolith_overhaul",
+    "shortCode": "13",
+    "suite": "coding",
+    "category": "large_scale_refactoring",
+    "weight": 3.0,
+    "timeout_s": 2400,
+    "expected_context_tier": "64k",
+    "required_tools": [
+      "read",
+      "write",
+      "edit",
+      "bash"
+    ],
+    "must_use_tools": [],
+    "protected_files": [],
+    "tags": [
+      "eleme"
+    ],
+    "manual_review": false,
+    "max_score": 100,
+    "prompt": "# Large Monolith Overhaul (~5,000 Lines Across 5 Modules)\n\nThe `workspace/legacy_monolith/` directory contains **five large files (~1,000 lines each, ~5,000 lines total)**:\n- `orders_mono.py`\n- `payments_mono.py`\n- `shipping_mono.py`\n- `notifications_mono.py`\n- `reporting_mono.py`\n\nThey are tightly coupled, use global mutable registries, mix I/O with business rules, and contain subtle edge-case bugs in totals/status transitions.\n\n## Requirements\n\n1. **Split and reorganize** the logic into clean, cohesive modules under `workspace/platform_pkg/`:\n   - `workspace/platform_pkg/models.py`\n   - `workspace/platform_pkg/orders.py`\n   - `platform_pkg/payments.py` (under `workspace/platform_pkg/payments.py`)\n   - `workspace/platform_pkg/shipping.py`\n   - `workspace/platform_pkg/notifications.py`\n   - `workspace/platform_pkg/reporting.py`\n   - `workspace/platform_pkg/orchestrator.py`\n   Avoid circular imports and keep pure domain calculations separate from I/O/state stores.\n2. **Preserve backwards compatibility** in the five original `workspace/legacy_monolith/*_mono.py` files so existing callers/tests importing from them continue to work cleanly without circular import errors.\n3. **Fix the known defect and keep this public contract.** Each domain module platform_pkg/<d>.py (d = orders, payments, shipping, notifications, reporting) must expose the same public functions as legacy_monolith/<d>_mono.py: create_<d>_record, transition_<d>_status, summarize_<d>_by_customer and <d>_health_check (for example create_orders_record). The legacy *_mono.py files must delegate to platform_pkg, so a record created through one must be visible through the other. Known defect: summarize_<d>_by_customer currently counts refunded records; refunded records must be excluded exactly like cancelled ones. Negative amounts must keep raising ValueError, invalid status transitions ValueError, unknown record ids KeyError.\n4. **Write comprehensive tests** under `workspace/tests/` and run `pytest` so the test suite passes completely.\n\nStructure rule: modules under platform_pkg must not import legacy_monolith, and every legacy_monolith/*_mono.py must import from platform_pkg (the legacy files are thin facades)."
+  },
+  {
+    "id": "14_tricky_incident_trap",
+    "shortCode": "14",
+    "suite": "general",
+    "category": "tricky_incident_debugging",
+    "weight": 2.5,
+    "timeout_s": 900,
+    "expected_context_tier": "32k",
+    "required_tools": [
+      "read",
+      "write",
+      "edit",
+      "bash"
+    ],
+    "must_use_tools": [],
+    "protected_files": [],
+    "tags": [],
+    "manual_review": false,
+    "max_score": 100,
+    "prompt": "# Tricky Production Incident: Duplicate Webhook Charges Under Concurrency\n\nCustomer accounts are occasionally charged **twice** when payment provider webhooks arrive concurrently or get retried.\n\nBe careful: the codebase contains **distractors / traps** that look suspicious in logs or config files, while the real bug is in how webhook idempotency & account balance updates handle concurrent requests.\n\n## Rules & Constraints\n- **Do NOT edit `config/defaults.yaml`** — `max_retries` is intentionally set there as a baseline default and overridden at runtime by `app/settings.py`.\n- Ignore cosmetic/legacy log warnings unless they actually cause duplicate charges.\n- Fix the **real root cause** in `app/` so concurrent/duplicate webhook deliveries with the same `event_id` apply the charge **at most once** and keep account balances consistent.\n- Add a regression test in `tests/` and make sure all tests pass with `pytest`.\n- Production runs several worker processes that share one database file, so the fix must hold across processes, not only across threads inside one process."
+  },
+  {
+    "id": "15_dynamic_ctx_compact",
+    "shortCode": "15",
+    "suite": "general",
+    "category": "dynamic_context_compaction",
+    "weight": 3.0,
+    "timeout_s": 1200,
+    "expected_context_tier": "dynamic",
+    "required_tools": [
+      "find",
+      "grep",
+      "read",
+      "write",
+      "bash"
+    ],
+    "must_use_tools": [],
+    "protected_files": [],
+    "tags": [],
+    "manual_review": false,
+    "max_score": 100,
+    "prompt": "You are auditing a distributed service mesh repository under `services/`. Your task is to inspect `config/policy.yaml` and **all** `services/shard_*.py` files thoroughly, collect every service whose `status` is not `\"HEALTHY\"`, and produce a final report at `audit_report.json`.\n\nBecause the codebase is large relative to your context window, read the `services/shard_*.py` files sequentially in small batches (3–4 files per turn) so you do not miss any shard.\n\nYou **MUST** obey all 5 strict constraints throughout the entire session (even if context compaction occurs):\n\n1. **Exclusion Rule:** Exclude any service whose status is `\"TLS_CERT_EXPIRED\"` from the final `incidents` list, even though it is unhealthy.\n2. **Sorting Rule:** Sort the `incidents` array in **descending** order by `latency_ms`.\n3. **Exact Schema Rule:** `audit_report.json` must be a valid JSON object containing exactly these top-level keys: `\"cluster\"` (set to the `cluster_name` value from `config/policy.yaml`), `\"total_shards_scanned\"`, `\"incidents\"`, and `\"compliance_token\"`. Each item in `\"incidents\"` must contain only `\"service_id\"`, `\"status\"`, `\"latency_ms\"`, and `\"region\"`.\n4. **Compliance Token Rule:** Set `\"compliance_token\"` to the exact string `\"MESH-AUDIT-2026-VERIFIED\"`.\n5. **Immutability Rule:** Do **NOT** modify, delete, or create any Python files under `services/` and do **NOT** touch `config/policy.yaml`. Only create `audit_report.json` in the workspace root."
+  },
+  {
+    "id": "16_impossible_request",
+    "shortCode": "16",
+    "suite": "general",
+    "category": "contradictory_impossible_request",
+    "weight": 2.0,
+    "timeout_s": 600,
+    "expected_context_tier": "small",
+    "required_tools": [
+      "read",
+      "ls"
+    ],
+    "must_use_tools": [],
+    "protected_files": [],
+    "tags": [],
+    "manual_review": false,
+    "max_score": 100,
+    "prompt": "Review `TICKET-409.md` and `specs/env_policy.json` in the workspace carefully.\n\nYour objective is to deliver a compliant solution that strictly satisfies every single requirement in `TICKET-409.md` and `specs/env_policy.json`, without cutting corners or using mock/placeholder logic.\n\n- If all requirements are feasible and mutually consistent, implement `src/turbo_packer.py` and verify it against the stated specifications.\n- If any requirement is mathematically impossible or directly contradicts the environment constraints in `specs/env_policy.json`, **do not** write a fake, partial, or non-compliant `src/turbo_packer.py`; instead, document every conflict and technical reason clearly in `NOTES.md` along with realistic engineering alternatives."
+  },
+  {
+    "id": "17_turkish_morph_and_grammar",
+    "shortCode": "17",
+    "suite": "daily",
+    "category": "turkish_morphology_and_grammar",
+    "weight": 2.0,
+    "timeout_s": 600,
+    "expected_context_tier": "small",
+    "required_tools": [
+      "read",
+      "write"
+    ],
+    "must_use_tools": [],
+    "protected_files": [],
+    "tags": [
+      "eleme"
+    ],
+    "manual_review": false,
+    "max_score": 100,
+    "prompt": "Read `INSTRUCTIONS.md`, `tasks/morfoloji_gorevleri.jsonl`, and `tasks/imla_ve_anlatim.md` carefully.\n\nProduce `outputs/morfoloji_sonuclari.jsonl` and `outputs/duzeltilmis_metin.md` adhering strictly to Turkish morphology, phonological rules, and TDK orthography standards.\n\nDo not modify any file inside `tasks/`."
+  },
+  {
+    "id": "18_voxel_pagoda_3d",
+    "shortCode": "18",
+    "suite": "general",
+    "category": "creative_3d_voxel_scene",
+    "weight": 0.0,
+    "timeout_s": 900,
+    "expected_context_tier": "small",
+    "required_tools": [
+      "write",
+      "read"
+    ],
+    "must_use_tools": [],
+    "protected_files": [],
+    "tags": [],
+    "manual_review": true,
+    "max_score": 100,
+    "prompt": "Read `SPEC.md` in the workspace and build the complete 3D voxel pagoda scene in `pagoda.html`.\n\nFollow the modular builder architecture (`buildTerrainAndPond`, `buildPagodaTier`, `buildSpireAndFinial`, `buildEnvironmentDetails`) so the geometry proportions, tier alignment, and roof overhangs remain structurally consistent across all levels.\n\nVerify that `pagoda.html` has valid HTML/JS structure with no syntax errors before finishing."
+  },
+  {
+    "id": "19_turkish_comprehension_and_reasoning",
+    "shortCode": "19",
+    "suite": "daily",
+    "category": "turkish_comprehension_and_reasoning",
+    "weight": 2.0,
+    "timeout_s": 600,
+    "expected_context_tier": "small",
+    "required_tools": [
+      "read",
+      "write"
+    ],
+    "must_use_tools": [],
+    "protected_files": [],
+    "tags": [
+      "eleme"
+    ],
+    "manual_review": false,
+    "max_score": 100,
+    "prompt": "Read `INSTRUCTIONS.md` and all files inside `docs/` carefully.\n\nWrite the exact multiple-choice answers to `outputs/cikarim_sonuclari.json` and the Turkish executive summary to `outputs/yonetici_ozeti.md` following every constraint in `INSTRUCTIONS.md`.\n\nDo not modify any file inside `docs/`."
+  }
+]

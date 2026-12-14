@@ -1,6 +1,6 @@
 {
   "defaultProvider": "local-8083",
-  "defaultModel": "gemma4-q4kxl-32k",
+  "defaultModel": "gemma4-q4kxl-64k",
   "enableInstallTelemetry": false,
   "quietStartup": true,
   "compaction": {

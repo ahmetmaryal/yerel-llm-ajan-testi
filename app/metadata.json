@@ -1,0 +1,6 @@
+{
+  "name": "Yerel Ajan Ölçütü (Local Agent Bench)",
+  "description": "Yerel LLM ajanlarının çok adımlı kodlama, uzun bağlam sıkıştırma, Türkçe dil kuralları ve Pareto model eleme performansını ölçen değerlendirme panosu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

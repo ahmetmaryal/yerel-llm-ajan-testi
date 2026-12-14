@@ -292,6 +292,24 @@ def _is_port_open(base_url: str) -> bool:
         return s.connect_ex((host, port)) == 0
 
 
+def _vram_used_mib() -> float | None:
+    for dev in sorted(Path("/sys/class/drm").glob("card*/device/mem_info_vram_used")):
+        try:
+            return int(dev.read_text().strip()) / (1024 * 1024)
+        except Exception:
+            continue
+    return None
+
+
+def _wait_vram_drained(max_used_mib: float = 1024.0, timeout_s: float = 15.0) -> None:
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        used = _vram_used_mib()
+        if used is None or used <= max_used_mib:
+            return
+        time.sleep(0.4)
+
+
 def stop_server(proc: subprocess.Popen | None) -> None:
     if proc is None:
         return
@@ -307,6 +325,7 @@ def stop_server(proc: subprocess.Popen | None) -> None:
             proc.wait(timeout=5)
         except Exception:
             pass
+    _wait_vram_drained()
 
 
 def start_server(script_path: str, base_url: str, timeout_s: int, log_path: Path) -> subprocess.Popen:
