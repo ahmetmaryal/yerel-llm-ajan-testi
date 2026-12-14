@@ -825,8 +825,18 @@ def main() -> int:
                         tel0 = res["telemetry"]
                         degenerate = run_log.exists() and "repeated one token" in run_log.read_text(encoding="utf-8", errors="replace")
                         if not args.dry_run and ((tel0.get("last_stop_reason") == "error" and "exceeds the context window" not in str(tel0.get("agent_error"))) or degenerate):
-                            print("     [ALTYAPI HATASI] motor coktu; bu run kaydedilmedi, --resume ile tekrar kosulur")
-                            continue
+                            cf = run_dir / "crashes.txt"
+                            nc = (int(cf.read_text()) if cf.exists() else 0) + 1
+                            cf.write_text(str(nc))
+                            if nc < 3:
+                                print("     [ALTYAPI HATASI] motor coktu (%d/3); kaydedilmedi, --resume ile tekrar kosulur" % nc)
+                                continue
+                            print("     [ALTYAPI HATASI] 3. cokme: run basarisiz sayildi")
+                            if not res.get("manual_review"):
+                                res["score"] = 0
+                            res["passed"] = False
+                            res["infra_failed"] = True
+                            res["details"] = "infra_failed (3 cokme): " + str(res.get("details", ""))[:160]
                         if not args.dry_run:
                             run_tp = fetch_prometheus_throughput(cfg["base_url"])
                             if run_tp.get("mean_decode_tok_s") is None and run_log.exists():

@@ -47,7 +47,7 @@ for name, p in prof["profiles"].items():
     else:
         if str(m.get("contextWindow")) != str(em.get("max_context")):
             errs.append("contextWindow %s != max_context %s" % (m.get("contextWindow"), em.get("max_context")))
-        if m.get("maxTokens") != 8192:
+        if (m.get("maxTokens") or 0) < 8192:
             errs.append("maxTokens %s" % m.get("maxTokens"))
     if provs:
         pv = provs.get(p.get("provider"))

@@ -135,7 +135,7 @@ Altyapının geliştirildiği ve doğrulandığı referans sistem (**AMD Ryzen 5
 ### Sanal ortam
 - Sandbox içinde `.cache/venv` salt okunurdur; agent paket kuramaz ve ortak ortam batch boyunca değişmez. Paket listesi `configs/venv-freeze.txt` içinde saklanır.
 - Case 01 ve 02 için çalışma alanındaki paketler ortamda kurulu değildir; komutlar `PYTHONPATH` ile çalışma alanı kodunu göstermelidir (promptlarda yazılıdır). PYTHONPATH gerekir.
-- Tüm profiller maxTokens=8192 ile koşar (önceki batchlerde 4096 ve 16384 karışıktı; ablasyon: referans_sonuclar/ryzen5600_rx6700xt/KOSU-NOTLARI.md).
+- 64K profiller maxTokens=8192, 128K profiller maxTokens=16384 ile koşar (önceki batchlerde 4096 ve 16384 karışıktı; ablasyon: referans_sonuclar/ryzen5600_rx6700xt/KOSU-NOTLARI.md).
 
 ## Kullanım
 - Koşu: `fish scripts/gece.fish [RUN_SAYISI] [BATCH_ADI]` (BATCH_ADI verilirse o batche run eklenir; çökmeler otomatik tamamlanır).
@@ -149,3 +149,4 @@ Altyapının geliştirildiği ve doğrulandığı referans sistem (**AMD Ryzen 5
 - 128K profil: `.cache/venv/bin/python scripts/profil_ekle.py <kaynak_profil> <yeni_profil> 131072`, ardından duman testi (komutu betik basar).
 
 - Duraklatma: `touch ~/.bench-duraklat` (mevcut run bitince bekler), `rm ~/.bench-duraklat` (devam). Hemen kesmek için `fish scripts/durdur.fish`; sonuçlar silinmez, `fish scripts/gece.fish 2 <batch>` ile devam edilir.
+- Ardışık 3 altyapı çökmesi olan run başarısız (0 puan) sayılır ve `infra_failed` işaretlenir; böylece sürekli çöken bir model zor senaryoları atlayarak avantaj sağlayamaz.
