@@ -147,3 +147,5 @@ Altyapının geliştirildiği ve doğrulandığı referans sistem (**AMD Ryzen 5
 - `scripts/eleme.py`: `eleme` etiketli senaryolarla (03, 05, 07, 12, 13, 17, 19) skor, decode hızı ve model dosyası boyutunu Pareto ile karşılaştırır. Gürültü payı içinde başka bir model her eksende aynı ya da iyi, en az bir eksende belirgin iyiyse "ELENEBILIR" der.
 - Hızlı eleme koşusu: `CASES=eleme MODELS="a b" fish scripts/gece.fish 1`.
 - 128K profil: `.cache/venv/bin/python scripts/profil_ekle.py <kaynak_profil> <yeni_profil> 131072`, ardından duman testi (komutu betik basar).
+
+- Duraklatma: `touch ~/.bench-duraklat` (mevcut run bitince bekler), `rm ~/.bench-duraklat` (devam). Hemen kesmek için `fish scripts/durdur.fish`; sonuçlar silinmez, `fish scripts/gece.fish 2 <batch>` ile devam edilir.

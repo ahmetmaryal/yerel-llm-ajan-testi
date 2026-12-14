@@ -806,6 +806,10 @@ def main() -> int:
                                 run_throughputs.append(run_tp)
                         continue
 
+                    if (Path.home() / ".bench-duraklat").exists():
+                        print("     [DURAKLATILDI] ~/.bench-duraklat silinene kadar bekleniyor", flush=True)
+                        while (Path.home() / ".bench-duraklat").exists():
+                            time.sleep(10)
                     srv_proc = None
                     try:
                         if not args.no_manage_server and not args.dry_run:
@@ -820,7 +824,7 @@ def main() -> int:
                         res = run_single_attempt(cdir, prof, engine_meta, harness_meta, model_out, r_idx, args.dry_run)
                         tel0 = res["telemetry"]
                         degenerate = run_log.exists() and "repeated one token" in run_log.read_text(encoding="utf-8", errors="replace")
-                        if not args.dry_run and ((tel0.get("last_stop_reason") == "error" and "engine stopped" in str(tel0.get("agent_error"))) or degenerate):
+                        if not args.dry_run and ((tel0.get("last_stop_reason") == "error" and "exceeds the context window" not in str(tel0.get("agent_error"))) or degenerate):
                             print("     [ALTYAPI HATASI] motor coktu; bu run kaydedilmedi, --resume ile tekrar kosulur")
                             continue
                         if not args.dry_run:
