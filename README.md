@@ -138,7 +138,7 @@ Altyapının geliştirildiği ve doğrulandığı referans sistem (**AMD Ryzen 5
 - 64K profiller maxTokens=8192, 128K profiller maxTokens=16384 ile koşar (önceki batchlerde 4096 ve 16384 karışıktı; ablasyon: referans_sonuclar/ryzen5600_rx6700xt/KOSU-NOTLARI.md).
 
 ## Kullanım
-- Koşu: `fish scripts/gece.fish [RUN_SAYISI] [BATCH_ADI]` (BATCH_ADI verilirse o batche run eklenir; çökmeler otomatik tamamlanır).
+- Koşu: `fish scripts/gece.fish RUN_SAYISI BATCH_ADI` mevcut batche devam eder ve run ekler; yeni batch için `NEW=1 fish scripts/gece.fish RUN_SAYISI` (çökmeler otomatik tamamlanır).
 - Manuel senaryo 18 puanları: `results/<batch>/<model>/18_voxel_pagoda_3d/run_N/manual_score.json`.
 - Yayın: `fish scripts/yayinla.fish <batch>` (tabloları üretir, `referans_sonuclar/` altına kopyalar, commit ve push yapar).
 - Yeni batch öncesi `cases`, `runner`, `configs` commitli olmalı.

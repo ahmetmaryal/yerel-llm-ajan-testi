@@ -3,6 +3,9 @@
 cd (dirname (status filename))/..; or exit 1
 set runs 1
 set -q argv[1]; and set runs $argv[1]
+if not set -q argv[2]; and not set -q NEW
+    echo "DURDU: BATCH_ADI verilmedi. Yeni batch icin: NEW=1 fish scripts/gece.fish RUN_SAYISI"; exit 1
+end
 set -x PYTHONUNBUFFERED 1
 set extra
 set -q CASES; and set extra $extra --cases (string split " " $CASES)
