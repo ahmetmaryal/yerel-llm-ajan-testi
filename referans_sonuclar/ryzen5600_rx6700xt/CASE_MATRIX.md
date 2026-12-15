@@ -2,11 +2,12 @@
 
 | Model | 01 | 02 | 03 | 04 | 05 | 06 | 07 | 08 | 09 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 19 | Ort. Skor |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `inkling2mini-ud-iq4xs-64k` | 100 | 0 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 70 | 100 | **92.8** (18/18) |
-| `inkling2mini-gsq-rco-iq3s-64k` | 100 | 0 | 85 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 0 | 100 | **88.1** (18/18) |
-| `groot-q4km-64k` | 100 | 0 | 65 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 8 | 70 | **85.7** (18/18) |
+| `groot-q4km-128k` | - | - | - | - | - | - | - | - | - | - | - | - | - | - | 100 | - | - | - | **100.0** (1/18) |
+| `inkling2mini-ud-iq4xs-64k` | 100 | 50 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 60 | 100 | 100 | 0 | 100 | **89.4** (18/18) |
+| `inkling2mini-gsq-rco-iq3s-64k` | 100 | 50 | 100 | 100 | 50 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 0 | 100 | **88.9** (18/18) |
+| `groot-q4km-64k` | 100 | 0 | 72.5 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 95 | 100 | 100 | 8 | 66.5 | **85.7** (18/18) |
 | `groot-64k` | 100 | 0 | 55 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 9 | 70 | **85.2** (18/18) |
-| `gemma4-q4kxl-64k` | 100 | 0 | 60 | 100 | 0 | 100 | 50 | 100 | 100 | 100 | 100 | 0 | 75 | 100 | 100 | 100 | 85 | 100 | **76.1** (18/18) |
+| `gemma4-q4kxl-64k` | 100 | 0 | 65 | 87.5 | 50 | 100 | 100 | 100 | 100 | 100 | 100 | 50 | 58 | 100 | 100 | 100 | 69.5 | 100 | **82.2** (18/18) |
 
 ### Senaryo Kodlari
 - **01**: `01_detail_code` (coding)
@@ -30,10 +31,14 @@
 
 ## Manuel Inceleme Senaryolari (Kisisel Degerlendirme - Genel Ortalamaya Dahil Degil)
 
-| Model | Senaryo | Run | Puan | Cikti Dosyasi | Puan Dosyasi | Not |
-| :--- | :--- | :---: | :---: | :--- | :--- | :--- |
-| `gemma4-q4kxl-64k` | `18_voxel_pagoda_3d` | run_1 | **5** | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/gemma4-q4kxl-64k/18_voxel_pagoda_3d/run_1/artifacts/pagoda.html` | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/gemma4-q4kxl-64k/18_voxel_pagoda_3d/run_1/manual_score.json` | Partikül efektlerini doğru yapabilmiş sadece sahne bozuk |
-| `groot-64k` | `18_voxel_pagoda_3d` | run_1 | **0** | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/groot-64k/18_voxel_pagoda_3d/run_1/artifacts/pagoda.html` | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/groot-64k/18_voxel_pagoda_3d/run_1/manual_score.json` | Render motoru yanlış |
-| `groot-q4km-64k` | `18_voxel_pagoda_3d` | run_1 | **0** | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/groot-q4km-64k/18_voxel_pagoda_3d/run_1/artifacts/pagoda.html` | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/groot-q4km-64k/18_voxel_pagoda_3d/run_1/manual_score.json` | Render motoru yanlış |
-| `inkling2mini-gsq-rco-iq3s-64k` | `18_voxel_pagoda_3d` | run_1 | **35** | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/inkling2mini-gsq-rco-iq3s-64k/18_voxel_pagoda_3d/run_1/artifacts/pagoda.html` | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/inkling2mini-gsq-rco-iq3s-64k/18_voxel_pagoda_3d/run_1/manual_score.json` | Yeri yapamamış, kale penceresi kapısı yok ve çatıların kıvrımları kötü |
-| `inkling2mini-ud-iq4xs-64k` | `18_voxel_pagoda_3d` | run_1 | **45** | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/inkling2mini-ud-iq4xs-64k/18_voxel_pagoda_3d/run_1/artifacts/pagoda.html` | `/home/ahmet/ai/local-agent-bench/results/20261213_070205/inkling2mini-ud-iq4xs-64k/18_voxel_pagoda_3d/run_1/manual_score.json` | Pencere kapı düzgün değil, çatı köşeleri bozuk, cisimler iç içe |
+| Model | Senaryo | Run | Puan | Not |
+| :--- | :--- | :---: | :---: | :--- |
+| `gemma4-q4kxl-64k` | `18_voxel_pagoda_3d` | run_1 | **0** | Görsel çıktı yok |
+| `gemma4-q4kxl-64k` | `18_voxel_pagoda_3d` | run_2 | **15** | Ortada çok katlı yapı var kale değil dışarda yer var bahçe değil |
+| `groot-64k` | `18_voxel_pagoda_3d` | run_1 | **0** | Render motoru yanlış |
+| `groot-q4km-64k` | `18_voxel_pagoda_3d` | run_1 | **0** | Görsel çıktı yok |
+| `groot-q4km-64k` | `18_voxel_pagoda_3d` | run_2 | **0** | Görsel çıktı yok |
+| `inkling2mini-gsq-rco-iq3s-64k` | `18_voxel_pagoda_3d` | run_1 | **60** | Taş duvarlar karmaşık kale yapısı bozuk bahçe |
+| `inkling2mini-gsq-rco-iq3s-64k` | `18_voxel_pagoda_3d` | run_2 | **45** | İlginç kale bahçe bozuk |
+| `inkling2mini-ud-iq4xs-64k` | `18_voxel_pagoda_3d` | run_1 | **35** | Kale güzel ağaç köprü var ama genel bozuk. |
+| `inkling2mini-ud-iq4xs-64k` | `18_voxel_pagoda_3d` | run_2 | **20** | render doğru ortada yapı var evet onun dışı tırt |
