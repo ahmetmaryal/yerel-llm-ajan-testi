@@ -1,7 +1,7 @@
 # Local Agent Bench - Genel Liderlik Tablosu
 
-- **Son Guncelleme:** 2026-12-15 05:42:31
-- **Toplam Kayitli Kosu:** 13
+- **Son Guncelleme:** 2026-12-15 07:13:43
+- **Toplam Kayitli Kosu:** 16
 
 ## Model Bazli En Guncel Sonuclar
 
@@ -20,6 +20,9 @@
 
 | Tarih | Model | Case | KV | Context | Prefill (t/s) | Decode (t/s) | Pass Rate | Agirlikli Skor | Coding | Daily | General | Ort. Out Token | Ort. Sure (s) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| 2026-12-15 05:44 | inkling2mini-gsq-rco-iq3s-64k | 2 | q8_0 | 65536 | 254.7 | 39.1 | 1/2 (50.0%) | 95.0 | 95.0 | - | - | 12324 | 392.8 |
+| 2026-12-15 05:44 | groot-q4km-64k | 2 | q8_0 | 65536 | 341.8 | 63.1 | 0/2 (0.0%) | 54.0 | 54.0 | - | - | 51012 | 1377.2 |
+| 2026-12-15 05:44 | gemma4-q4kxl-64k | 2 | int8 | 65536 | 300.0 | 56.0 | 0/2 (0.0%) | 28.5 | 28.5 | - | - | 26714 | 685.0 |
 | 2026-12-15 03:57 | inkling2mini-gsq-rco-iq3s-128k | 1 | q8_0 | 131072 | 206.6 | 39.9 | 1/1 (100.0%) | 100.0 | - | - | 100.0 | 2724 | 173.6 |
 | 2026-12-15 03:57 | inkling2mini-ud-iq4xs-128k | 1 | q8_0 | 131072 | 92.2 | 37.9 | 1/1 (100.0%) | 100.0 | - | - | 100.0 | 2022 | 155.4 |
 | 2026-12-14 07:06 | inkling2mini-gsq-rco-iq3s-64k | 19 | q8_0 | 65536 | 291.0 | 41.6 | 32/36 (88.9%) | 89.2 | 89.5 | 75.0 | 100.0 | 5743 | 216.7 |
