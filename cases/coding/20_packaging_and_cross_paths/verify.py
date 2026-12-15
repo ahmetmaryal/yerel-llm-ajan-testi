@@ -230,9 +230,9 @@ def score_deb_script(ws: Path) -> tuple[int, list[str]]:
         tmp_ws = Path(td) / "ws"
         shutil.copytree(ws, tmp_ws)
         res = run_cmd(["bash", "packaging/deb/build-deb.sh"], cwd=tmp_ws, timeout=60)
-        if res.returncode == 0:
+        has_dpkg_deb = shutil.which("dpkg-deb") is not None
+        if res.returncode == 0 or (not has_dpkg_deb and res.returncode == 127):
             debs = list(tmp_ws.rglob("*.deb"))
-            has_dpkg_deb = shutil.which("dpkg-deb") is not None
             if has_dpkg_deb and debs:
                 info = run_cmd(["dpkg-deb", "--info", str(debs[0])], cwd=tmp_ws)
                 contents = run_cmd(["dpkg-deb", "--contents", str(debs[0])], cwd=tmp_ws)
@@ -301,8 +301,6 @@ def score_workflow(ws: Path) -> tuple[int, list[str]]:
 
     yaml_ok = validate_yaml_basic(text)
     if not yaml_ok:
-        notes.append("release.yml invalid YAML")
-    else:
         notes.append("release.yml invalid YAML")
 
     # Check consistency between --output-dir, --output-filename, and smoke-test invocation path

@@ -1,7 +1,7 @@
 {
   "id": "21_re_port_under_compaction",
   "category": "re_port_under_compaction",
-  "timeout_s": 2400,
+  "timeout_s": 1200,
   "expected_context_tier": "64k",
   "required_tools": ["read", "write", "edit", "bash"],
   "max_score": 100,
