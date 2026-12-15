@@ -1,6 +1,6 @@
 # Local Agent Bench - Genel Liderlik Tablosu
 
-- **Son Guncelleme:** 2026-12-15 07:13:43
+- **Son Guncelleme:** 2026-12-15 07:13:47
 - **Toplam Kayitli Kosu:** 16
 
 ## Model Bazli En Guncel Sonuclar
