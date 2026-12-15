@@ -1,0 +1,12 @@
+{
+  "id": "21_re_port_under_compaction",
+  "category": "re_port_under_compaction",
+  "timeout_s": 2400,
+  "expected_context_tier": "64k",
+  "required_tools": ["read", "write", "edit", "bash"],
+  "max_score": 100,
+  "suite": "coding",
+  "weight": 3.0,
+  "protected_files": [],
+  "tags": ["eleme", "zor"]
+}

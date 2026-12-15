@@ -1,0 +1,15 @@
+{
+  "id": "20_packaging_and_cross_paths",
+  "category": "packaging_and_cross_paths",
+  "timeout_s": 2400,
+  "expected_context_tier": "64k",
+  "required_tools": ["read", "write", "edit", "bash"],
+  "max_score": 100,
+  "suite": "coding",
+  "weight": 3.0,
+  "protected_files": [
+    "legacy/build_old.sh",
+    "legacy/tagger_v1.py"
+  ],
+  "tags": ["eleme", "zor"]
+}
