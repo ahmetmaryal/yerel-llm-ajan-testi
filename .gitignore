@@ -16,3 +16,4 @@ cases/*/*/.ground_truth.json
 /CASE_MATRIX.md
 /leaderboard.json
 results-arsiv/
+app/
