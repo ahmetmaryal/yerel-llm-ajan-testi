@@ -140,18 +140,60 @@ def fetch_prometheus_throughput(base_url: str, total_new_input_tokens: int = 0) 
     try:
         req = urllib.request.Request(metrics_url, headers={"Accept": "application/json"})
         with urllib.request.urlopen(req, timeout=3) as resp:
-            data = json.loads(resp.read().decode("utf-8", errors="replace"))
-        totals = data.get("totals") or {}
-        fresh_tok = max(0.0, float(totals.get("prompt_tokens") or 0) - float(totals.get("reused") or 0))
-        prompt_s = float(totals.get("prompt_ms") or 0) / 1000.0
-        out_tok = float(totals.get("output_tokens") or 0)
-        decode_s = float(totals.get("decode_ms") or 0) / 1000.0
-        pp_rate = round(fresh_tok / prompt_s, 1) if fresh_tok > 0 and prompt_s > 0 else None
-        dec_rate = round(out_tok / decode_s, 1) if out_tok > 0 and decode_s > 0 else None
-        return {"mean_prefill_tok_s": pp_rate, "mean_decode_tok_s": dec_rate, "fresh_prompt_tokens": fresh_tok, "prompt_s": prompt_s, "output_tokens": out_tok, "decode_s": decode_s, "totals": totals}
+            raw = resp.read().decode("utf-8", errors="replace")
+
+        # 1. PolyStrata JSON
+        if raw.lstrip().startswith("{"):
+            data = json.loads(raw)
+            totals = data.get("totals") or {}
+            fresh_tok = max(0.0, float(totals.get("prompt_tokens") or 0) - float(totals.get("reused") or 0))
+            prompt_s = float(totals.get("prompt_ms") or 0) / 1000.0
+            out_tok = float(totals.get("output_tokens") or 0)
+            decode_s = float(totals.get("decode_ms") or 0) / 1000.0
+            pp_rate = round(fresh_tok / prompt_s, 1) if fresh_tok > 0 and prompt_s > 0 else None
+            dec_rate = round(out_tok / decode_s, 1) if out_tok > 0 and decode_s > 0 else None
+            return {
+                "mean_prefill_tok_s": pp_rate,
+                "mean_decode_tok_s": dec_rate,
+                "fresh_prompt_tokens": fresh_tok,
+                "prompt_s": prompt_s,
+                "output_tokens": out_tok,
+                "decode_s": decode_s,
+                "totals": totals,
+            }
+
+        # 2. RustingStrata Prometheus text
+        prom = {}
+        for line in raw.splitlines():
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split()
+            if len(parts) == 2:
+                try:
+                    prom[parts[0]] = float(parts[1])
+                except ValueError:
+                    pass
+        if "strata_prompt_tokens_total" in prom or "strata_completion_tokens_total" in prom:
+            prompt_tok = prom.get("strata_prompt_tokens_total", 0.0)
+            reused_tok = prom.get("strata_cached_prompt_tokens_total", 0.0)
+            out_tok = prom.get("strata_completion_tokens_total", 0.0)
+            fresh_tok = max(0.0, prompt_tok - reused_tok)
+            return {
+                "mean_prefill_tok_s": None,
+                "mean_decode_tok_s": None,
+                "fresh_prompt_tokens": fresh_tok,
+                "prompt_s": 0.0,
+                "output_tokens": out_tok,
+                "decode_s": 0.0,
+                "totals": {
+                    "prompt_tokens": prompt_tok,
+                    "reused": reused_tok,
+                    "output_tokens": out_tok,
+                },
+            }
+        return {"mean_prefill_tok_s": None, "mean_decode_tok_s": None}
     except Exception:
         return {"mean_prefill_tok_s": None, "mean_decode_tok_s": None}
-
 
 def pooled_rate(items, num_key, den_key, fallback_values):
     pairs = [(float(t[num_key]), float(t[den_key])) for t in items if t.get(num_key) is not None and t.get(den_key)]
@@ -166,28 +208,61 @@ def parse_server_throughput(log_path: Path) -> dict:
     if not log_path.exists():
         return {"mean_prefill_tok_s": None, "mean_decode_tok_s": None}
     text = log_path.read_text(encoding="utf-8", errors="replace")
+
+    # 1. RustingStrata server.log format:
+    # done: ... prompt=7590 tok (3689 cached) -> 1258 tok in 15.09 s, decode 83.4 tok/s, prefill 330.1 tok/s
+    rs_matches = re.findall(
+        r"done:.*?prompt=(\d+)\s+tok\s+\((\d+)\s+cached\)\s*->\s*(\d+)\s+tok\s+in\s+([0-9.]+)\s+s,\s+decode\s+([0-9.]+)\s+tok/s,\s+prefill\s+([0-9.]+)\s+tok/s",
+        text,
+    )
+    if rs_matches:
+        fresh_tok = 0.0
+        prompt_s = 0.0
+        out_tok = 0.0
+        decode_s = 0.0
+        for p_tok, c_tok, o_tok, d_sec, _d_tps, pf_tps in rs_matches:
+            f = max(0.0, float(p_tok) - float(c_tok))
+            pf = float(pf_tps)
+            if f > 0 and pf > 0:
+                fresh_tok += f
+                prompt_s += f / pf
+            o = float(o_tok)
+            s = float(d_sec)
+            if o > 0 and s > 0:
+                out_tok += o
+                decode_s += s
+        pp_rate = round(fresh_tok / prompt_s, 1) if fresh_tok > 0 and prompt_s > 0 else None
+        dec_rate = round(out_tok / decode_s, 1) if out_tok > 0 and decode_s > 0 else None
+        return {
+            "mean_prefill_tok_s": pp_rate,
+            "mean_decode_tok_s": dec_rate,
+            "fresh_prompt_tokens": fresh_tok,
+            "prompt_s": round(prompt_s, 4),
+            "output_tokens": out_tok,
+            "decode_s": round(decode_s, 4),
+        }
+
+    # 2. PolyStrata server.log format (mevcut yol)
     dec_vals = [
         float(x)
         for x in re.findall(r"\[strata\]\s+done:\s+\d+\s+tokens\s+in\s+[0-9.]+\s+s\s+\(([0-9.]+)\s+tok/s\)", text)
         if float(x) > 0
     ]
     pp_vals = []
-    prev_total = 0
     cur_total = None
     cur_sec = None
+    prev_total = 0
     for line in text.splitlines():
-        m_read = re.search(
-            r"\[strata\]\s+reading the prompt:\s+(?:([0-9,]+)\s+of\s+)?([0-9,]+)\s+tokens,\s+([0-9.]+)\s+s\s+so\s+far",
-            line,
-        )
-        if m_read:
-            cur_total = int(m_read.group(2).replace(",", ""))
-            cur_sec = float(m_read.group(3))
-        elif "[strata] done:" in line:
-            if cur_total is not None and cur_sec and cur_sec > 0:
-                new_toks = max(0, cur_total - prev_total)
-                if new_toks > 50 and cur_sec >= 1.0:
-                    pp_vals.append(new_toks / cur_sec)
+        m_tot = re.search(r"prompt_tokens=(\d+)", line)
+        if m_tot:
+            cur_total = int(m_tot.group(1))
+        m_sec = re.search(r"prompt_ms=([0-9.]+)", line)
+        if m_sec:
+            cur_sec = float(m_sec.group(1)) / 1000.0
+        if cur_total is not None and cur_sec is not None:
+            fresh = max(0, cur_total - prev_total)
+            if fresh > 0 and cur_sec > 0:
+                pp_vals.append(fresh / cur_sec)
                 prev_total = cur_total
             cur_total = cur_sec = None
     if not pp_vals:
@@ -196,7 +271,6 @@ def parse_server_throughput(log_path: Path) -> dict:
         "mean_prefill_tok_s": round(statistics.mean(pp_vals), 1) if pp_vals else None,
         "mean_decode_tok_s": round(statistics.mean(dec_vals), 1) if dec_vals else None,
     }
-
 
 def parse_session_telemetry(session_dir: Path) -> dict:
     telemetry = {
