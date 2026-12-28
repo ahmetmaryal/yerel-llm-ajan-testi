@@ -38,6 +38,7 @@ Bu paket, yargıç model (`LLM-as-a-Judge`) belirsizliğine yer bırakmadan **ta
     ├── runner/
     │   ├── run_bench.py              # Ana benchmark yürütücüsü
     │   └── update_leaderboard.py     # Sonuçları birleştirip özet tabloları üreten betik
+    ├── scripts/                      # gece.fish (batch), yayinla.fish, eleme.py, profil_ekle.py, kontrol.py, durdur.fish
     ├── referans_sonuclar/            # Referans donanım (Ryzen 5 5600 + RX 6700 XT) özet tabloları
     ├── GEMINI.md                     # Teknik mimari ve geliştirme notları
     └── README.md                     # Proje dokümantasyonu
@@ -109,52 +110,51 @@ Altyapının geliştirildiği ve doğrulandığı referans sistem (**AMD Ryzen 5
 
 ### Hız ve Kullanılabilirlik
 - Prefill ve decode hızı sunucunun `/metrics` sayaçlarından hesaplanır: prefill = (prompt_tokens - reused) / prompt süresi, decode = output_tokens / decode süresi. Run ve senaryo ortalaması oranların ortalaması değil, toplam token / toplam süre (havuzlanmış) olarak alınır.
-- 2026-12-08 ve öncesi batchlerin prefill sütunu eski log-parse yöntemiyle hesaplandı ve şişkindir; geçersiz sayılmalıdır.
+- 2026-12-08 ve öncesi batch'lerin prefill sütunu eski log-parse yöntemiyle hesaplandı ve şişkindir; geçersiz sayılmalıdır.
 - Tek başına prefill/decode hızı eleme ölçütü değildir; farklı kuantizasyonlar ve imatrix yapıları üretimdeki düşünme token sayısını (`output_tokens`) ve toplam görev süresini doğrudan değiştirir. Değerlendirme skor, output token verimliliği ve toplam süre birlikte okunarak yapılır.
 - Hız agent iş yüküyle ölçülür ve sistem yüküne duyarlıdır. Her run için `system` alanında expert cache isabeti, MemAvailable ve bellek baskısı (PSI) saklanır; yorumlarken bunlara bakın.
 - PolyStrata arayüzündeki ortalama tek oturumun değeridir; leaderboard tüm oturumları havuzlar.
 
 ### Puanlama
-- Ağırlıklı skor yalnızca otomatik doğrulanan senaryoların ağırlıklı ortalamasıdır; manuel senaryo (18) skora ve pass rate e girmez.
+- Ağırlıklı skor yalnızca otomatik doğrulanan senaryoların ağırlıklı ortalamasıdır; manuel senaryo (18) skora ve pass rate'e girmez.
 - Boş çalışma alanı tabanı en fazla 20 puandır (14, 15, 16: 20; 03: 5).
-- Leaderboard satırı, kapsaması senaryo sayısının en az yarısı olan en yeni batchten alınır; kısmi koşu tam koşunun yerini almaz. Tarih hücresindeki (a/b) kapsamadır.
-- Tek run (n=1) sonuçları gürültülüdür: ağırlığı 2.5 olan bir senaryonun tek run i değişince skor yaklaşık 2.7 puan oynar.
+- Leaderboard satırı, kapsaması senaryo sayısının en az yarısı olan en yeni batch'ten alınır; kısmi koşu tam koşunun yerini almaz. Tarih hücresindeki (a/b) kapsamadır.
+- Tek run (n=1) sonuçları gürültülüdür: ağırlığı 2.5 olan bir senaryonun tek run'ı değişince skor yaklaşık 2.7 puan oynar.
 
 ### Altyapı hataları
-- Motor çökmesi (SIGABRT, GPU bellek hatası) ya da aynı token ı tekrarlayan bozuk üretim saptanan run kaydedilmez; `--resume <batch>` ile yeniden koşulur.
+- Motor çökmesi (SIGABRT, GPU bellek hatası) ya da aynı token'ı tekrarlayan bozuk üretim saptanan run kaydedilmez; `--resume <batch>` ile yeniden koşulur.
 - `protected_files` (meta.json) tanımlı senaryolarda başlangıç testleri doğrulamadan önce temiz kopyadan geri yazılır; değiştirilmişse `details` alanına not düşülür.
 - Agent bubblewrap (`bwrap`) içinde çalışır; `cases/`, `results/`, `.cache/repos` ve `.git` boş görünür. Kapatmak için `BENCH_SANDBOX=0`.
+- Ardışık 3 altyapı çökmesi olan run başarısız (0 puan) sayılır ve `infra_failed` işaretlenir; böylece sürekli çöken bir model zor senaryoları atlayarak avantaj sağlayamaz.
 
 ### Harness
 - Compaction `reserveTokens` 16384 tüm profillere sabittir: 32K pencerede eşik 16K, 64K pencerede 49K, 128K pencerede 114K. Farklı bağlam pencerelerindeki profiller bu yüzden doğrudan kıyaslanamaz.
 - Compaction zamanlaması pi sürümüne bağlıdır. Her batch için `comparison.md` içindeki pi sürümünü kontrol edin; batch sırasında pi güncellenmemelidir.
 - `run_bench.py`, `start_script` içinden `--max-context` veya `--ctx` bayrağını okur; bulunamazsa `profiles.json` içindeki `metadata.max_context` değerini kullanır ve bunu `BENCH_MAX_CONTEXT` olarak `setup.sh` betiğine aktarır.
 - Profiller farklı örnekleme ve KV ayarlarıyla koşar; sonuçlar model ve ayar bütünüdür.
+- 64K profiller maxTokens=8192, 128K profiller maxTokens=16384 ile koşar (önceki batch'lerde 4096 ve 16384 karışıktı; ablasyon: referans_sonuclar/ryzen5600_rx6700xt/KOSU-NOTLARI.md).
 - Örnek profildeki port ile kendi `profiles.json` içindeki `base_url` aynı olmalıdır.
 
 ### Bilinen sınırlar
 - 06: veri sabit olduğu için çıktı hardcode edilebilir.
 - 08: sabit gizli anahtarın kaldırıldığı kontrol edilmez, yalnızca `compare_digest` kullanımı.
-- 10: facade ın gerçekten `BillingService` e delege ettiği kontrol edilmez.
+- 10: facade'ın gerçekten `BillingService`'e delege ettiği kontrol edilmez.
 - 15: model dosyaları `grep` ile tararsa compaction hiç tetiklenmez (telemetrideki `compactions` değerine bakın). Ayrıca `BENCH_MAX_CONTEXT` yanlış geçilirse senaryo yanlış ölçekte kurulur.
 - 17: yalnızca 15 madde; 19: 10 soru, 4 şık.
 
 ### Sanal ortam
 - Sandbox içinde `.cache/venv` salt okunurdur; agent paket kuramaz ve ortak ortam batch boyunca değişmez. Paket listesi `configs/venv-freeze.txt` içinde saklanır.
 - Case 01 ve 02 için çalışma alanındaki paketler ortamda kurulu değildir; komutlar `PYTHONPATH` ile çalışma alanı kodunu göstermelidir (promptlarda yazılıdır). PYTHONPATH gerekir.
-- 64K profiller maxTokens=8192, 128K profiller maxTokens=16384 ile koşar (önceki batchlerde 4096 ve 16384 karışıktı; ablasyon: referans_sonuclar/ryzen5600_rx6700xt/KOSU-NOTLARI.md).
 
 ## Kullanım
 - Yeni batch: `NEW=1 fish scripts/gece.fish RUN_SAYISI` (yeni batch öncesi `cases`, `runner`, `configs` commitli olmalı).
-- Mevcut batche devam: `fish scripts/gece.fish RUN_SAYISI BATCH_ADI` (`results/<batch>/commit.txt`, `maxtokens.json`, `maxTokens` eşitliği ve `git diff` kontrolü yapılır; bilerek atlamak için `FORCE=1`).
+- Mevcut batch'e devam: `fish scripts/gece.fish RUN_SAYISI BATCH_ADI` (`results/<batch>/commit.txt`, `maxtokens.json`, `maxTokens` eşitliği ve `git diff` kontrolü yapılır; bilerek atlamak için `FORCE=1`).
 - Senaryo ve model filtresi: `CASES="..." MODELS="..."` ortam değişkenleri ile verilir.
 - Manuel senaryo 18 puanları: `results/<batch>/<model>/18_voxel_pagoda_3d/run_N/manual_score.json`.
 - Yayın: `fish scripts/yayinla.fish <batch>` (tabloları üretir, `referans_sonuclar/` altına kopyalar, commit ve push yapar).
+- Duraklatma: `touch ~/.bench-duraklat` (mevcut run bitince bekler), `rm ~/.bench-duraklat` (devam). Hemen kesmek için `fish scripts/durdur.fish`; sonuçlar silinmez, `fish scripts/gece.fish 2 <batch>` ile devam edilir.
 
 ### Model eleme ve 128K
-- `scripts/eleme.py`: `eleme` etiketli senaryolarla (03, 05, 07, 12, 13, 17, 19) skor, decode hızı ve model dosyası boyutunu Pareto ile karşılaştırır. Gürültü payı içinde başka bir model her eksende aynı ya da iyi, en az bir eksende belirgin iyiyse "ELENEBILIR" der.
+- `scripts/eleme.py`: `eleme` etiketli senaryolarla (03, 05, 07, 12, 13, 17, 19) skor, toplam süre, çıktı token sayısı ve model dosyası boyutunu Pareto ile karşılaştırır. Gürültü payı içinde başka bir model her eksende aynı ya da iyi, en az bir eksende belirgin iyiyse "ELENEBILIR" der.
 - Hızlı eleme koşusu: `CASES=eleme MODELS="a b" fish scripts/gece.fish 1`.
 - 128K profil: `.cache/venv/bin/python scripts/profil_ekle.py <kaynak_profil> <yeni_profil> 131072`, ardından `profiles.json` (`metadata`), `start_script` (`--ctx`) ve `configs/harness/models.json` (`id`, `contextWindow`, `maxTokens`) eşleşmesi doğrulanıp duman testi koşulur.
-
-- Duraklatma: `touch ~/.bench-duraklat` (mevcut run bitince bekler), `rm ~/.bench-duraklat` (devam). Hemen kesmek için `fish scripts/durdur.fish`; sonuçlar silinmez, `fish scripts/gece.fish 2 <batch>` ile devam edilir.
-- Ardışık 3 altyapı çökmesi olan run başarısız (0 puan) sayılır ve `infra_failed` işaretlenir; böylece sürekli çöken bir model zor senaryoları atlayarak avantaj sağlayamaz.
