@@ -18,3 +18,4 @@ cases/*/*/.ground_truth.json
 results-arsiv/
 app/
 configs/harness/sessions/
+configs/harness/models-store.json
