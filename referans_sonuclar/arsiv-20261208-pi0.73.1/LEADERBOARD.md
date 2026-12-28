@@ -63,4 +63,4 @@
 
 | Model | Senaryo | Run | Puan | Cikti Dosyasi | Puan Dosyasi | Not |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- |
-| `groot-64k` | `18_voxel_pagoda_3d` | run_1 | **0** | `/home/ahmet/ai/local-agent-bench/results/20261211_060621/groot-64k/18_voxel_pagoda_3d/run_1/artifacts/classes.txt` | `/home/ahmet/ai/local-agent-bench/results/20261211_060621/groot-64k/18_voxel_pagoda_3d/run_1/manual_score.json` | düzgün render bile yapamadı, yapsaydı bile kötü bi tasarım yapmış |
+| `groot-64k` | `18_voxel_pagoda_3d` | run_1 | **0** | `<repo>/results/20261211_060621/groot-64k/18_voxel_pagoda_3d/run_1/artifacts/classes.txt` | `<repo>/results/20261211_060621/groot-64k/18_voxel_pagoda_3d/run_1/manual_score.json` | düzgün render bile yapamadı, yapsaydı bile kötü bi tasarım yapmış |

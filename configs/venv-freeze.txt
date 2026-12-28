@@ -101,11 +101,11 @@ psycopg-binary==3.3.9
 py-key-value-aio==0.5.0
 pycparser==3.12
 pydantic==2.14.4
--e file:///home/ahmet/ai/local-agent-bench/.cache/repos/pydantic-ai/src/pydantic_ai_harness
--e file:///home/ahmet/ai/local-agent-bench/.cache/repos/pydantic-ai/pydantic_ai_slim
+-e file://<repo>/.cache/repos/pydantic-ai/src/pydantic_ai_harness
+-e file://<repo>/.cache/repos/pydantic-ai/pydantic_ai_slim
 pydantic-core==2.50.5
 pydantic-evals==2.79.0
--e file:///home/ahmet/ai/local-agent-bench/.cache/repos/pydantic-ai/pydantic_graph
+-e file://<repo>/.cache/repos/pydantic-ai/pydantic_graph
 pydantic-settings==2.16.4
 pydocket==0.33.1
 pygments==2.21.0

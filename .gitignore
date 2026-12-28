@@ -17,3 +17,4 @@ cases/*/*/.ground_truth.json
 /leaderboard.json
 results-arsiv/
 app/
+configs/harness/sessions/

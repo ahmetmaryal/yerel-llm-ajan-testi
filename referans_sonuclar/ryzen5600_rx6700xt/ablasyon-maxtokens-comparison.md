@@ -15,6 +15,6 @@
 
 | Model | Case | Run | Manuel Puan | Cikti Dosyasi | Puan Dosyasi |
 | :--- | :--- | :---: | :---: | :--- | :--- |
-| gemma4-q4kxl-64k | 18_voxel_pagoda_3d | run_1 | Bekliyor | `/home/ahmet/ai/local-agent-bench/results/20261213_164632/gemma4-q4kxl-64k/18_voxel_pagoda_3d/run_1/artifacts/pagoda.html` | `/home/ahmet/ai/local-agent-bench/results/20261213_164632/gemma4-q4kxl-64k/18_voxel_pagoda_3d/run_1/manual_score.json` |
-| groot-64k | 18_voxel_pagoda_3d | run_1 | Bekliyor | `/home/ahmet/ai/local-agent-bench/results/20261213_164632/groot-64k/18_voxel_pagoda_3d/run_1/artifacts/pagoda.html` | `/home/ahmet/ai/local-agent-bench/results/20261213_164632/groot-64k/18_voxel_pagoda_3d/run_1/manual_score.json` |
-| groot-q4km-64k | 18_voxel_pagoda_3d | run_1 | Bekliyor | `/home/ahmet/ai/local-agent-bench/results/20261213_164632/groot-q4km-64k/18_voxel_pagoda_3d/run_1/artifacts/pagoda.html` | `/home/ahmet/ai/local-agent-bench/results/20261213_164632/groot-q4km-64k/18_voxel_pagoda_3d/run_1/manual_score.json` |
+| gemma4-q4kxl-64k | 18_voxel_pagoda_3d | run_1 | Bekliyor | `<repo>/results/20261213_164632/gemma4-q4kxl-64k/18_voxel_pagoda_3d/run_1/artifacts/pagoda.html` | `<repo>/results/20261213_164632/gemma4-q4kxl-64k/18_voxel_pagoda_3d/run_1/manual_score.json` |
+| groot-64k | 18_voxel_pagoda_3d | run_1 | Bekliyor | `<repo>/results/20261213_164632/groot-64k/18_voxel_pagoda_3d/run_1/artifacts/pagoda.html` | `<repo>/results/20261213_164632/groot-64k/18_voxel_pagoda_3d/run_1/manual_score.json` |
+| groot-q4km-64k | 18_voxel_pagoda_3d | run_1 | Bekliyor | `<repo>/results/20261213_164632/groot-q4km-64k/18_voxel_pagoda_3d/run_1/artifacts/pagoda.html` | `<repo>/results/20261213_164632/groot-q4km-64k/18_voxel_pagoda_3d/run_1/manual_score.json` |
