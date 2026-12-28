@@ -76,7 +76,7 @@ def parse_engine_metadata(start_script_path: str) -> dict:
 
     info["model_path"] = _get_flag("--model")
     info["draft_model_path"] = _get_flag("--draft-model")
-    info["max_context"] = _get_flag("--max-context")
+    info["max_context"] = _get_flag("--max-context") or _get_flag("--ctx")
     info["kv_cache_quant"] = _get_flag("--kv")
     info["kv_whole"] = "--kv-whole" in args
     info["prompt_batch"] = _get_flag("--prompt-batch")
@@ -540,7 +540,7 @@ def run_single_attempt(
             sandbox_on = os.environ.get("BENCH_SANDBOX", "1") != "0"
             bwrap = shutil.which("bwrap") if sandbox_on else None
             if bwrap:
-                cmd = [bwrap, "--dev-bind", "/", "/", "--die-with-parent",
+                cmd = [bwrap, "--dev-bind", "/", "/", "--tmpfs", "/mnt", "--die-with-parent",
                        "--tmpfs", str(ROOT / "cases"), "--tmpfs", str(RESULTS_DIR),
                        "--tmpfs", str(ROOT / ".cache" / "repos"), "--tmpfs", str(ROOT / ".git"), "--ro-bind", str(VENV_PY.parents[1]), str(VENV_PY.parents[1]),
                        "--bind", str(session_dir), str(session_dir), *cmd]
@@ -937,44 +937,60 @@ def main() -> int:
                     finally:
                         stop_server(srv_proc)
                 case_summaries.append(aggregate_case_runs(cdir.name, meta, runs))
-                p_runs = [r for cs in case_summaries if not cs.get("manual_review") for r in cs["runs"]]
-                p_pass = sum(1 for r in p_runs if r["passed"])
-                p_tot = len(p_runs)
-                pf_p = [t["mean_prefill_tok_s"] for t in run_throughputs if t.get("mean_prefill_tok_s") is not None]
-                dc_p = [t["mean_decode_tok_s"] for t in run_throughputs if t.get("mean_decode_tok_s") is not None]
-                full_summary[model_key] = {
-                    "model": model_key,
-                    "throughput": {
-                        "mean_prefill_tok_s": pooled_rate(run_throughputs, "fresh_prompt_tokens", "prompt_s", pf_p),
-                        "mean_decode_tok_s": pooled_rate(run_throughputs, "output_tokens", "decode_s", dc_p),
-                    },
-                    "engine": engine_meta,
-                    "harness": harness_meta,
-                    "num_runs_per_case": args.runs,
-                    "total_cases": len(case_summaries),
-                    "total_attempts": p_tot,
-                    "passed_attempts": p_pass,
-                    "overall_pass_rate": round(p_pass / p_tot, 4) if p_tot else 0.0,
-                    "mean_score": round(statistics.mean([r["score"] for r in p_runs if isinstance(r.get("score"), (int, float))]), 2) if any(isinstance(r.get("score"), (int, float)) for r in p_runs) else 0.0,
-                    **compute_weighted_metrics(case_summaries),
-                    "mean_elapsed_s": round(statistics.mean([r["elapsed_s"] for r in p_runs]), 2) if p_runs else 0.0,
-                    "mean_output_tokens": round(statistics.mean([r["telemetry"].get("output_tokens", 0) for r in p_runs]), 1) if p_runs else 0.0,
-                    "mean_total_tokens": round(statistics.mean([r["telemetry"]["total_tokens"] for r in p_runs]), 1) if p_runs else 0.0,
-                    "mean_compactions": round(statistics.mean([r["telemetry"]["compaction_count"] for r in p_runs]), 2) if p_runs else 0.0,
-                    "cases": case_summaries,
-                }
+                def _merge_cases(prev_cases, cur_cases):
+                    merged = {c["case_id"]: c for c in (prev_cases or []) if isinstance(c, dict) and "case_id" in c}
+                    for c in cur_cases:
+                        merged[c["case_id"]] = c
+                    return sorted(merged.values(), key=lambda c: c["case_id"])
+
+                def _build_model_summary(m_cases):
+                    m_runs = [r for cs in m_cases if not cs.get("manual_review") for r in cs.get("runs", [])]
+                    m_pass = sum(1 for r in m_runs if r.get("passed"))
+                    m_tot = len(m_runs)
+                    m_tps = [r["throughput"] for r in m_runs if isinstance(r.get("throughput"), dict)]
+                    m_pf = [t["mean_prefill_tok_s"] for t in m_tps if t.get("mean_prefill_tok_s") is not None]
+                    m_dc = [t["mean_decode_tok_s"] for t in m_tps if t.get("mean_decode_tok_s") is not None]
+                    return {
+                        "model": model_key,
+                        "throughput": {
+                            "mean_prefill_tok_s": pooled_rate(m_tps, "fresh_prompt_tokens", "prompt_s", m_pf),
+                            "mean_decode_tok_s": pooled_rate(m_tps, "output_tokens", "decode_s", m_dc),
+                        },
+                        "engine": engine_meta,
+                        "harness": harness_meta,
+                        "num_runs_per_case": args.runs,
+                        "total_cases": len(m_cases),
+                        "total_attempts": m_tot,
+                        "passed_attempts": m_pass,
+                        "overall_pass_rate": round(m_pass / m_tot, 4) if m_tot else 0.0,
+                        "mean_score": round(statistics.mean([r["score"] for r in m_runs if isinstance(r.get("score"), (int, float))]), 2) if any(isinstance(r.get("score"), (int, float)) for r in m_runs) else 0.0,
+                        **compute_weighted_metrics(m_cases),
+                        "mean_elapsed_s": round(statistics.mean([r["elapsed_s"] for r in m_runs]), 2) if m_runs else 0.0,
+                        "mean_output_tokens": round(statistics.mean([r["telemetry"].get("output_tokens", 0) for r in m_runs]), 1) if m_runs else 0.0,
+                        "mean_total_tokens": round(statistics.mean([r["telemetry"]["total_tokens"] for r in m_runs]), 1) if m_runs else 0.0,
+                        "mean_compactions": round(statistics.mean([r["telemetry"]["compaction_count"] for r in m_runs]), 2) if m_runs else 0.0,
+                        "cases": m_cases,
+                    }
+
+                prev_cases = full_summary.get(model_key, {}).get("cases", []) if args.resume else []
+                full_summary[model_key] = _build_model_summary(_merge_cases(prev_cases, case_summaries))
                 (batch_dir / "all_models.json").write_text(json.dumps(full_summary, indent=2), encoding="utf-8")
                 write_comparison_markdown(batch_dir, full_summary, harness_meta)
 
-            all_runs = [r for cs in case_summaries if not cs.get("manual_review") for r in cs["runs"]]
-            passed_attempts = sum(1 for r in all_runs if r["passed"])
+            prev_cases = full_summary.get(model_key, {}).get("cases", []) if args.resume else []
+            merged_cases = {c["case_id"]: c for c in (prev_cases or []) if isinstance(c, dict) and "case_id" in c}
+            for c in case_summaries:
+                merged_cases[c["case_id"]] = c
+            m_cases = sorted(merged_cases.values(), key=lambda c: c["case_id"])
+            all_runs = [r for cs in m_cases if not cs.get("manual_review") for r in cs.get("runs", [])]
+            passed_attempts = sum(1 for r in all_runs if r.get("passed"))
             total_attempts = len(all_runs)
-
-            pf_vals = [t["mean_prefill_tok_s"] for t in run_throughputs if t.get("mean_prefill_tok_s") is not None]
-            dc_vals = [t["mean_decode_tok_s"] for t in run_throughputs if t.get("mean_decode_tok_s") is not None]
+            m_tps = [r["throughput"] for r in all_runs if isinstance(r.get("throughput"), dict)]
+            pf_vals = [t["mean_prefill_tok_s"] for t in m_tps if t.get("mean_prefill_tok_s") is not None]
+            dc_vals = [t["mean_decode_tok_s"] for t in m_tps if t.get("mean_decode_tok_s") is not None]
             tp_stats = {
-                "mean_prefill_tok_s": pooled_rate(run_throughputs, "fresh_prompt_tokens", "prompt_s", pf_vals),
-                "mean_decode_tok_s": pooled_rate(run_throughputs, "output_tokens", "decode_s", dc_vals),
+                "mean_prefill_tok_s": pooled_rate(m_tps, "fresh_prompt_tokens", "prompt_s", pf_vals),
+                "mean_decode_tok_s": pooled_rate(m_tps, "output_tokens", "decode_s", dc_vals),
             }
             summary = {
                 "model": model_key,
@@ -982,23 +998,26 @@ def main() -> int:
                 "engine": engine_meta,
                 "harness": harness_meta,
                 "num_runs_per_case": args.runs,
-                "total_cases": len(case_summaries),
+                "total_cases": len(m_cases),
                 "total_attempts": total_attempts,
                 "passed_attempts": passed_attempts,
                 "overall_pass_rate": round(passed_attempts / total_attempts, 4) if total_attempts else 0.0,
                 "mean_score": round(statistics.mean([r["score"] for r in all_runs if isinstance(r.get("score"), (int, float))]), 2) if any(isinstance(r.get("score"), (int, float)) for r in all_runs) else 0.0,
-                **compute_weighted_metrics(case_summaries),
+                **compute_weighted_metrics(m_cases),
                 "mean_elapsed_s": round(statistics.mean([r["elapsed_s"] for r in all_runs]), 2) if all_runs else 0.0,
                 "mean_output_tokens": round(statistics.mean([r["telemetry"].get("output_tokens", 0) for r in all_runs]), 1) if all_runs else 0.0,
                 "mean_total_tokens": round(statistics.mean([r["telemetry"]["total_tokens"] for r in all_runs]), 1) if all_runs else 0.0,
                 "mean_compactions": round(statistics.mean([r["telemetry"]["compaction_count"] for r in all_runs]), 2) if all_runs else 0.0,
-                "cases": case_summaries,
+                "cases": m_cases,
             }
             (model_out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
             full_summary[model_key] = summary
         except Exception as e:
             print(f"[HATA] {model_key}: {e}", file=sys.stderr)
-            full_summary[model_key] = {"error": str(e), "engine": engine_meta}
+            if args.resume and model_key in full_summary and isinstance(full_summary[model_key], dict):
+                full_summary[model_key]["last_error"] = str(e)
+            else:
+                full_summary[model_key] = {"error": str(e), "engine": engine_meta}
 
     (batch_dir / "all_models.json").write_text(json.dumps(full_summary, indent=2), encoding="utf-8")
     write_comparison_markdown(batch_dir, full_summary, harness_meta)

@@ -1,6 +1,6 @@
 # Yerel Ajan Ölçütü (Local Agent Bench)
 
-Yerel olarak çalıştırılan büyük dil modellerinin (LLM) tek turluk soru-cevap performansını değil; **dosya okuyan, kod düzenleyen, terminal araçları kullanan, uzun bağlamı sıkıştıran (compaction) ve Türkçe dil kurallarına hakim bir ajan** olarak gerçek görevlerdeki başarısını ölçen izole değerlendirme paketidir.
+Yerel olarak çalıştırılan büyük dil modellerinin (LLM) tek turluk soru-cevap performansını değil; **dosya okuyan, kod düzenleyen, terminal araçları kullanan, uzun bağlamı sıkıştıran (compaction) ve Türkçe dil kurallarına hakim bir ajan** olarak gerçek görevlerdeki kalitesini ve kullanılabilirliğini ölçen izole değerlendirme paketidir.
 
 ## Neden Bu Ölçüt?
 
@@ -18,6 +18,7 @@ Bu paket, yargıç model (`LLM-as-a-Judge`) belirsizliğine yer bırakmadan **ta
 
 - **Tam İzolasyon:** Her senaryo başlamadan önce `setup.sh` ile sıfırdan geçici çalışma alanı (`workspace/`) kurulur. Her deneme (`run`) öncesinde çıkarım sunucusu yeniden başlatılarak KV önbellek kirliliği önlenir.
 - **Dinamik Bağlam Ölçekleme (`BENCH_MAX_CONTEXT`):** Modelin tanımlı bağlam penceresine (32K, 64K, 128K vb.) göre girdi boyutunu otomatik ayarlayan sıkıştırma dayanıklılık testi içerir.
+- **Compaction Ayrımı:** Sıkıştırma dayanıklılığı ayrı senaryolarda (`03`, `15`, `21`) ölçülür; diğer görevler ham görev kalitesini ölçmek üzere kurgulanır.
 - **Türkçe Dil ve Muhakeme Senaryoları:** `TurkMorfBench`, `Cetvel`, `TARA` ve `TurkishMMLU` yaklaşımlarından esinlenen; kök-ek sentezi, ses olayları, TDK imla düzeltme, çoklu belge çapraz okuma ve çeviri kalıbı (`translationese`) filtresi içeren özel görevler barındırır.
 - **Manuel Görsel İnceleme Desteği (`manual_review`):** 3B sahne üretimi gibi öznel görevlerde çıktılar otomatik ortalamaya katılmaz; `artifacts/` klasörüne alınarak ayrı bir tabloda kişisel değerlendirmeye sunulur.
 - **Kaldığı Yerden Devam (`--resume`):** Uzun süren çoklu model koşuları kesintiye uğradığında tamamlanan denemeleri tekrar çalıştırmadan kaldığı yerden sürdürür.
@@ -27,13 +28,13 @@ Bu paket, yargıç model (`LLM-as-a-Judge`) belirsizliğine yer bırakmadan **ta
 ## Dizin Yapısı
 
     .
-    ├── cases/                        # 19 adet izole benchmark senaryosu
-    │   ├── coding/                   # Yazılım geliştirme, hata ayıklama, mimari ve tersine mühendislik
+    ├── cases/                        # 21 adet izole benchmark senaryosu (20 otomatik + 1 manuel)
+    │   ├── coding/                   # Yazılım geliştirme, hata ayıklama, mimari, paketleme ve tersine mühendislik
     │   ├── daily/                    # Türkçe biçimbilim/imla, çoklu belge çıkarımı, dosya ve araç kullanımı
     │   └── general/                  # Uzun bağlam sıkıştırma, çelişkili istek tespiti ve 3B sahne üretimi
     ├── configs/
     │   ├── harness/                  # Ajan koşucusu (pi-coding-agent) model şablonları
-    │   └── models/                   # Çıkarım sunucusu profil şablonları
+    │   └── models/                   # Çıkarım sunucusu profil şablonları (tek ayar noktası hedefi: profiles.json)
     ├── runner/
     │   ├── run_bench.py              # Ana benchmark yürütücüsü
     │   └── update_leaderboard.py     # Sonuçları birleştirip özet tabloları üreten betik
@@ -43,7 +44,7 @@ Bu paket, yargıç model (`LLM-as-a-Judge`) belirsizliğine yer bırakmadan **ta
 
 ---
 
-## Senaryo Listesi (19 Senaryo)
+## Senaryo Listesi (21 Senaryo)
 
 | Kod | Senaryo | Kategori | Ağırlık | Ölçülen Yetenek |
 | :--- | :--- | :---: | :---: | :--- |
@@ -66,6 +67,8 @@ Bu paket, yargıç model (`LLM-as-a-Judge`) belirsizliğine yer bırakmadan **ta
 | `17_turkish_morph_and_grammar` | Türkçe Biçimbilim ve İmla | daily | 2.0 | Kök-ek sentez/çözümleme, ses olayları ve TDK imla kuralları |
 | `18_voxel_pagoda_3d` | 3B Voxel Pagoda Sahnesi | general | Manuel | Tek dosya HTML/Three.js sahne üretimi (`artifacts/` incelemesi) |
 | `19_turkish_comprehension_and_reasoning` | Türkçe Çıkarım ve Özet | daily | 2.0 | Çoklu belge okuma, deyimsel çıkarım ve çeviri kokusuz özet |
+| `20_packaging_and_cross_paths` | Paketleme ve Çapraz Yol | coding | - | Paketleme ve çapraz dosya yolu doğrulaması |
+| `21_re_port_under_compaction` | Compaction Altında RE Port | coding | - | Bağlam sıkıştırması altında tersine mühendislik ve taşıma |
 
 ---
 
@@ -77,6 +80,8 @@ Bu paket, yargıç model (`LLM-as-a-Judge`) belirsizliğine yer bırakmadan **ta
 
          cp configs/models/profiles.example.json configs/models/profiles.json
          cp configs/harness/models.example.json configs/harness/models.json
+
+   - **Eşleşme gereksinimi:** `profiles.json` içindeki `metadata.max_context`, `start_script` bayrağı (`--ctx` veya `--max-context`) ve `configs/harness/models.json` içindeki `contextWindow` / `maxTokens` / `id` değerleri birebir aynı olmalıdır. Aksi halde `BENCH_MAX_CONTEXT` veya harness compaction eşiği yanlış ölçekte çalışır.
 
 2. **Tam benchmark koşusu başlatın (aktif tüm modeller, 3 tekrar):**
 
@@ -102,9 +107,10 @@ Altyapının geliştirildiği ve doğrulandığı referans sistem (**AMD Ryzen 5
 
 ## Ölçüm Notları ve Bilinen Sınırlar
 
-### Hız
+### Hız ve Kullanılabilirlik
 - Prefill ve decode hızı sunucunun `/metrics` sayaçlarından hesaplanır: prefill = (prompt_tokens - reused) / prompt süresi, decode = output_tokens / decode süresi. Run ve senaryo ortalaması oranların ortalaması değil, toplam token / toplam süre (havuzlanmış) olarak alınır.
 - 2026-12-08 ve öncesi batchlerin prefill sütunu eski log-parse yöntemiyle hesaplandı ve şişkindir; geçersiz sayılmalıdır.
+- Tek başına prefill/decode hızı eleme ölçütü değildir; farklı kuantizasyonlar ve imatrix yapıları üretimdeki düşünme token sayısını (`output_tokens`) ve toplam görev süresini doğrudan değiştirir. Değerlendirme skor, output token verimliliği ve toplam süre birlikte okunarak yapılır.
 - Hız agent iş yüküyle ölçülür ve sistem yüküne duyarlıdır. Her run için `system` alanında expert cache isabeti, MemAvailable ve bellek baskısı (PSI) saklanır; yorumlarken bunlara bakın.
 - PolyStrata arayüzündeki ortalama tek oturumun değeridir; leaderboard tüm oturumları havuzlar.
 
@@ -120,8 +126,9 @@ Altyapının geliştirildiği ve doğrulandığı referans sistem (**AMD Ryzen 5
 - Agent bubblewrap (`bwrap`) içinde çalışır; `cases/`, `results/`, `.cache/repos` ve `.git` boş görünür. Kapatmak için `BENCH_SANDBOX=0`.
 
 ### Harness
-- Compaction `reserveTokens` 16384 tüm profillere sabittir: 32K pencerede eşik 16K, 64K pencerede 49K. 32K ve 64K profiller bu yüzden doğrudan kıyaslanamaz.
+- Compaction `reserveTokens` 16384 tüm profillere sabittir: 32K pencerede eşik 16K, 64K pencerede 49K, 128K pencerede 114K. Farklı bağlam pencerelerindeki profiller bu yüzden doğrudan kıyaslanamaz.
 - Compaction zamanlaması pi sürümüne bağlıdır. Her batch için `comparison.md` içindeki pi sürümünü kontrol edin; batch sırasında pi güncellenmemelidir.
+- `run_bench.py`, `start_script` içinden `--max-context` veya `--ctx` bayrağını okur; bulunamazsa `profiles.json` içindeki `metadata.max_context` değerini kullanır ve bunu `BENCH_MAX_CONTEXT` olarak `setup.sh` betiğine aktarır.
 - Profiller farklı örnekleme ve KV ayarlarıyla koşar; sonuçlar model ve ayar bütünüdür.
 - Örnek profildeki port ile kendi `profiles.json` içindeki `base_url` aynı olmalıdır.
 
@@ -129,7 +136,7 @@ Altyapının geliştirildiği ve doğrulandığı referans sistem (**AMD Ryzen 5
 - 06: veri sabit olduğu için çıktı hardcode edilebilir.
 - 08: sabit gizli anahtarın kaldırıldığı kontrol edilmez, yalnızca `compare_digest` kullanımı.
 - 10: facade ın gerçekten `BillingService` e delege ettiği kontrol edilmez.
-- 15: model dosyaları `grep` ile tararsa compaction hiç tetiklenmez (telemetrideki `compactions` değerine bakın).
+- 15: model dosyaları `grep` ile tararsa compaction hiç tetiklenmez (telemetrideki `compactions` değerine bakın). Ayrıca `BENCH_MAX_CONTEXT` yanlış geçilirse senaryo yanlış ölçekte kurulur.
 - 17: yalnızca 15 madde; 19: 10 soru, 4 şık.
 
 ### Sanal ortam
@@ -138,15 +145,16 @@ Altyapının geliştirildiği ve doğrulandığı referans sistem (**AMD Ryzen 5
 - 64K profiller maxTokens=8192, 128K profiller maxTokens=16384 ile koşar (önceki batchlerde 4096 ve 16384 karışıktı; ablasyon: referans_sonuclar/ryzen5600_rx6700xt/KOSU-NOTLARI.md).
 
 ## Kullanım
-- Koşu: `fish scripts/gece.fish RUN_SAYISI BATCH_ADI` mevcut batche devam eder ve run ekler; yeni batch için `NEW=1 fish scripts/gece.fish RUN_SAYISI` (çökmeler otomatik tamamlanır).
+- Yeni batch: `NEW=1 fish scripts/gece.fish RUN_SAYISI` (yeni batch öncesi `cases`, `runner`, `configs` commitli olmalı).
+- Mevcut batche devam: `fish scripts/gece.fish RUN_SAYISI BATCH_ADI` (`results/<batch>/commit.txt`, `maxtokens.json`, `maxTokens` eşitliği ve `git diff` kontrolü yapılır; bilerek atlamak için `FORCE=1`).
+- Senaryo ve model filtresi: `CASES="..." MODELS="..."` ortam değişkenleri ile verilir.
 - Manuel senaryo 18 puanları: `results/<batch>/<model>/18_voxel_pagoda_3d/run_N/manual_score.json`.
 - Yayın: `fish scripts/yayinla.fish <batch>` (tabloları üretir, `referans_sonuclar/` altına kopyalar, commit ve push yapar).
-- Yeni batch öncesi `cases`, `runner`, `configs` commitli olmalı.
 
 ### Model eleme ve 128K
 - `scripts/eleme.py`: `eleme` etiketli senaryolarla (03, 05, 07, 12, 13, 17, 19) skor, decode hızı ve model dosyası boyutunu Pareto ile karşılaştırır. Gürültü payı içinde başka bir model her eksende aynı ya da iyi, en az bir eksende belirgin iyiyse "ELENEBILIR" der.
 - Hızlı eleme koşusu: `CASES=eleme MODELS="a b" fish scripts/gece.fish 1`.
-- 128K profil: `.cache/venv/bin/python scripts/profil_ekle.py <kaynak_profil> <yeni_profil> 131072`, ardından duman testi (komutu betik basar).
+- 128K profil: `.cache/venv/bin/python scripts/profil_ekle.py <kaynak_profil> <yeni_profil> 131072`, ardından `profiles.json` (`metadata`), `start_script` (`--ctx`) ve `configs/harness/models.json` (`id`, `contextWindow`, `maxTokens`) eşleşmesi doğrulanıp duman testi koşulur.
 
 - Duraklatma: `touch ~/.bench-duraklat` (mevcut run bitince bekler), `rm ~/.bench-duraklat` (devam). Hemen kesmek için `fish scripts/durdur.fish`; sonuçlar silinmez, `fish scripts/gece.fish 2 <batch>` ile devam edilir.
 - Ardışık 3 altyapı çökmesi olan run başarısız (0 puan) sayılır ve `infra_failed` işaretlenir; böylece sürekli çöken bir model zor senaryoları atlayarak avantaj sağlayamaz.
