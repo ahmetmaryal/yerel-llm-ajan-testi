@@ -68,8 +68,8 @@ Bu paket, yargıç model (`LLM-as-a-Judge`) belirsizliğine yer bırakmadan **ta
 | `17_turkish_morph_and_grammar` | Türkçe Biçimbilim ve İmla | daily | 2.0 | Kök-ek sentez/çözümleme, ses olayları ve TDK imla kuralları |
 | `18_voxel_pagoda_3d` | 3B Voxel Pagoda Sahnesi | general | Manuel | Tek dosya HTML/Three.js sahne üretimi (`artifacts/` incelemesi) |
 | `19_turkish_comprehension_and_reasoning` | Türkçe Çıkarım ve Özet | daily | 2.0 | Çoklu belge okuma, deyimsel çıkarım ve çeviri kokusuz özet |
-| `20_packaging_and_cross_paths` | Paketleme ve Çapraz Yol | coding | - | Paketleme ve çapraz dosya yolu doğrulaması |
-| `21_re_port_under_compaction` | Compaction Altında RE Port | coding | - | Bağlam sıkıştırması altında tersine mühendislik ve taşıma |
+| `20_packaging_and_cross_paths` | Paketleme ve Çapraz Yol | coding | 3.0 | Paketleme ve çapraz dosya yolu doğrulaması |
+| `21_re_port_under_compaction` | Compaction Altında RE Port | coding | 3.0 | Bağlam sıkıştırması altında tersine mühendislik ve taşıma |
 
 ---
 
@@ -119,13 +119,13 @@ Altyapının geliştirildiği ve doğrulandığı referans sistem (**AMD Ryzen 5
 - Ağırlıklı skor yalnızca otomatik doğrulanan senaryoların ağırlıklı ortalamasıdır; manuel senaryo (18) skora ve pass rate'e girmez.
 - Boş çalışma alanı tabanı en fazla 20 puandır (14, 15, 16: 20; 03: 5).
 - Leaderboard satırı, kapsaması senaryo sayısının en az yarısı olan en yeni batch'ten alınır; kısmi koşu tam koşunun yerini almaz. Tarih hücresindeki (a/b) kapsamadır.
-- Tek run (n=1) sonuçları gürültülüdür: ağırlığı 2.5 olan bir senaryonun tek run'ı değişince skor yaklaşık 2.7 puan oynar.
+- Her senaryonun skoru run sayısı n üzerinden ortalanır. Ağırlığı w olan bir senaryonun tek run'ı 0'dan 100'e dönünce ağırlıklı skor 100·w/(n·W) puan oynar (W toplam ağırlık, şu an 45.5): w=2.5 için n=1'de yaklaşık 5.5, n=2'de 2.7 puan. Birkaç puanlık fark tek başına anlamlı sayılmamalıdır.
 
 ### Altyapı hataları
 - Motor çökmesi (SIGABRT, GPU bellek hatası) ya da aynı token'ı tekrarlayan bozuk üretim saptanan run kaydedilmez; `--resume <batch>` ile yeniden koşulur.
 - `protected_files` (meta.json) tanımlı senaryolarda başlangıç testleri doğrulamadan önce temiz kopyadan geri yazılır; değiştirilmişse `details` alanına not düşülür.
 - Agent bubblewrap (`bwrap`) içinde çalışır; `cases/`, `results/`, `.cache/repos` ve `.git` boş görünür. Kapatmak için `BENCH_SANDBOX=0`.
-- Ardışık 3 altyapı çökmesi olan run başarısız (0 puan) sayılır ve `infra_failed` işaretlenir; böylece sürekli çöken bir model zor senaryoları atlayarak avantaj sağlayamaz.
+- Ardışık 3 altyapı çökmesi olan run başarısız (0 puan) sayılır ve `infra_failed` işaretlenir; böylece sürekli çöken bir model zor senaryoları atlayarak avantaj sağlayamaz. Çökme, benchmark'ın ölçtüğü kullanılabilirliğin bir parçası olarak okunur (sebep GPU/ROCm olsa da); sayaçlar run klasöründeki `crashes.txt` içindedir.
 
 ### Harness
 - Compaction `reserveTokens` 16384 tüm profillere sabittir: 32K pencerede eşik 16K, 64K pencerede 49K, 128K pencerede 114K. Farklı bağlam pencerelerindeki profiller bu yüzden doğrudan kıyaslanamaz.
@@ -155,6 +155,6 @@ Altyapının geliştirildiği ve doğrulandığı referans sistem (**AMD Ryzen 5
 - Duraklatma: `touch ~/.bench-duraklat` (mevcut run bitince bekler), `rm ~/.bench-duraklat` (devam). Hemen kesmek için `fish scripts/durdur.fish`; sonuçlar silinmez, `fish scripts/gece.fish 2 <batch>` ile devam edilir.
 
 ### Model eleme ve 128K
-- `scripts/eleme.py`: `eleme` etiketli senaryolarla (03, 05, 07, 12, 13, 17, 19) skor, toplam süre, çıktı token sayısı ve model dosyası boyutunu Pareto ile karşılaştırır. Gürültü payı içinde başka bir model her eksende aynı ya da iyi, en az bir eksende belirgin iyiyse "ELENEBILIR" der.
+- `scripts/eleme.py`: `eleme` etiketli senaryolarla (03, 05, 07, 12, 13, 17, 19, 20, 21) skor, toplam süre, çıktı token sayısı ve model dosyası boyutunu Pareto ile karşılaştırır. Gürültü payı içinde başka bir model her eksende aynı ya da iyi, en az bir eksende belirgin iyiyse "ELENEBILIR" der.
 - Hızlı eleme koşusu: `CASES=eleme MODELS="a b" fish scripts/gece.fish 1`.
 - 128K profil: `.cache/venv/bin/python scripts/profil_ekle.py <kaynak_profil> <yeni_profil> 131072`, ardından `profiles.json` (`metadata`), `start_script` (`--ctx`) ve `configs/harness/models.json` (`id`, `contextWindow`, `maxTokens`) eşleşmesi doğrulanıp duman testi koşulur.

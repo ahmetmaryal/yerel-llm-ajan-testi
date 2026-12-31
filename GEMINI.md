@@ -21,6 +21,7 @@ Bu belge, deponun teknik mimarisini, ölçüm standartlarını ve senaryo kurall
 
 ## 3. Ölçüm Amacı ve Senaryo Ayrımı
 - Benchmarkın amacı donanım dayanıklılık testi değil, modellerin ve farklı kuantizasyonların/imatrixlerin **kalite ve kullanılabilirlik** (skor, düşünme/output token sayısı, toplam görev süresi) karşılaştırmasıdır.
+- Ardışık altyapı çökmeleri (GPU bellek hatası vb.) kullanılabilirlik sinyali sayılır: aynı run üç kez çökerse 0 puanlanır ve `infra_failed` işaretlenir; çökme sayaçları run klasöründeki `crashes.txt` içinde tutulur.
 - Compaction dayanıklılığı ayrı senaryolarda (`03_repo200k_compact`, `15_dynamic_ctx_compact`, `21_re_port_under_compaction`) ölçülür; diğer görevler sıkıştırma baskısından ayrı yorumlanır.
 - Toplam senaryo sayısı 21'dir (20 otomatik + 1 manuel: `18_voxel_pagoda_3d`).
 

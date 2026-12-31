@@ -21,6 +21,7 @@ if not screen:
     sys.exit("eleme etiketli senaryo yok")
 
 best = {}
+cov = {}
 for ap in sorted((ROOT / "results").glob("*/all_models.json")):
     try:
         data = json.loads(ap.read_text(encoding="utf-8"))
@@ -30,6 +31,9 @@ for ap in sorted((ROOT / "results").glob("*/all_models.json")):
         if not isinstance(entry, dict) or "error" in entry:
             continue
         cases = {c["case_id"]: c for c in entry.get("cases", []) if c.get("mean_score") is not None}
+        have = [k for k in screen if k in cases]
+        if model not in cov or len(have) >= len(cov[model][1]):
+            cov[model] = (ap.parent.name, have)
         if all(k in cases for k in screen):
             best[model] = (ap.parent.name, entry, cases)
 
@@ -97,3 +101,8 @@ for r in rows:
     print("%-34s %6.1f %5.1f %5.1f %5.1f %6.1f %6.1f %6s  %s" % (r["model"], r["overall"], r["coding"], r["daily"], r["general"], r["elapsed"], r["outtok"], gb, durum))
 print("elenebilirlerin model dosyasi: %.1f GB" % freed)
 print("senaryolar: " + ", ".join(sorted(screen)) + " | tolerans: skor %.0f, sure/token %%%.0f" % (tol_s, tol_p * 100))
+if len(rows) < 2:
+    print("karsilastirma icin yeterli model yok; kapsam (batch, eleme senaryosu):")
+    for m, (b, have) in sorted(cov.items()):
+        eksik = [k.split("_")[0] for k in sorted(screen) if k not in have]
+        print("  %-34s %-16s %d/%d eksik: %s" % (m, b, len(have), len(screen), ", ".join(eksik) or "-"))
