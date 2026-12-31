@@ -156,5 +156,6 @@ Altyapının geliştirildiği ve doğrulandığı referans sistem (**AMD Ryzen 5
 
 ### Model eleme ve 128K
 - `scripts/eleme.py`: `eleme` etiketli senaryolarla (03, 05, 07, 12, 13, 17, 19, 20, 21) skor, toplam süre, çıktı token sayısı ve model dosyası boyutunu Pareto ile karşılaştırır. Gürültü payı içinde başka bir model her eksende aynı ya da iyi, en az bir eksende belirgin iyiyse "ELENEBILIR" der.
+- Batchler birleştirilir: her model ve senaryo için en yeni batchteki skor kullanılır. Profil adı düzenli ifadeyle dışarıda bırakılır: `HARIC="128k|harness" python scripts/eleme.py`.
 - Hızlı eleme koşusu: `CASES=eleme MODELS="a b" fish scripts/gece.fish 1`.
 - 128K profil: `.cache/venv/bin/python scripts/profil_ekle.py <kaynak_profil> <yeni_profil> 131072`, ardından `profiles.json` (`metadata`), `start_script` (`--ctx`) ve `configs/harness/models.json` (`id`, `contextWindow`, `maxTokens`) eşleşmesi doğrulanıp duman testi koşulur.
